@@ -43,7 +43,7 @@ type App struct {
 	logFolder string
 	// lang is the interface locale; the AI writes findings in it.
 	lang string
-	ai        investigation
+	ai   investigation
 }
 
 func NewApp() *App {
@@ -117,6 +117,7 @@ func (a *App) StartScan(root string) error {
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.cancel = cancel
 	a.mu.Unlock()
+	a.resetAIState()
 
 	a.logf("开始扫描 %s", absolute)
 	go func() {
@@ -162,6 +163,22 @@ func (a *App) StartScan(root string) error {
 		runtime.EventsEmit(a.ctx, "scan:done", summary)
 	}()
 	return nil
+}
+
+func (a *App) resetAIState() {
+	a.ai.mu.Lock()
+	defer a.ai.mu.Unlock()
+	a.ai.generation++
+	if a.ai.cancel != nil {
+		a.ai.cancel()
+	}
+	a.ai.cancel = nil
+	a.ai.consents = nil
+	a.ai.runs = 0
+	a.ai.visited = nil
+	a.ai.totalSteps = 0
+	a.ai.totalTokens = 0
+	a.ai.totalElapsed = 0
 }
 
 func (a *App) CancelScan() {

@@ -31,6 +31,7 @@ Les logiciels de nettoyage du commerce vident les caches que tout le monde poss�
 ## Points forts
 
 - **Il enquête au lieu d'appliquer des règles.** Le modèle travaille avec des outils en lecture seule : l'index de l'analyse, les en-têtes et le texte des fichiers, les programmes installés, les processus en cours et un ensemble fixe de diagnostics (WSL, magasin de pilotes, magasin de composants, clichés instantanés, Docker, hibernation). Chaque constat s'accompagne de ses preuves.
+- **Tous les fournisseurs, y compris votre machine.** Trois protocoles — OpenAI Responses, Chat Completions et Anthropic Messages — avec des préréglages pour DeepSeek, Qwen, Kimi, Zhipu et OpenAI, plus Ollama, LM Studio, vLLM et llama.cpp en local ou sur le réseau local, sans clé d'API.
 - **Causes profondes et prévention.** Chaque constat indique si le gaspillage reviendra. Si c'est le cas, Pare propose une étape de prévention, comme plafonner journald dans WSL, que vous pouvez lancer en un clic après le nettoyage.
 - **Réversible par défaut.** Les fichiers et dossiers sont déplacés dans une quarantaine située sur le même volume et peuvent être restaurés lot par lot. La suppression définitive est une étape distincte et explicite.
 - **Vérifié deux fois.** Les emplacements protégés, l'identité des fichiers, les modifications depuis l'analyse et les handles ouverts sont contrôlés à la construction du plan, puis de nouveau juste avant chaque déplacement.
@@ -54,14 +55,14 @@ Les logiciels de nettoyage du commerce vident les caches que tout le monde poss�
 
 1. Téléchargez [Pare-0.4.0-win-x64.zip](https://github.com/DRAG0NM/Pare/releases/download/v0.4.0/Pare-0.4.0-win-x64.zip) et extrayez-le où vous voulez. L'application est portable ; il n'y a rien à installer. Le `pare-desktop.exe` seul et les sommes de contrôle SHA-256 se trouvent sur la [page de la version](https://github.com/DRAG0NM/Pare/releases/tag/v0.4.0).
 2. Faites un clic droit dessus et choisissez **Exécuter en tant qu'administrateur** pour obtenir une analyse complète. Sans élévation, les dossiers que seul SYSTEM peut lire sont signalés comme illisibles.
-3. Choisissez un lecteur. Lorsque vous ouvrez l'étape de nettoyage pour la première fois, Pare demande une clé d'API d'un fournisseur compatible OpenAI. DeepSeek est présélectionné ; Qwen, Kimi, Zhipu, OpenAI et les points d'accès personnalisés sont aussi disponibles.
+3. Choisissez un lecteur. Lorsque vous ouvrez l'étape de nettoyage pour la première fois, Pare demande le fournisseur d'IA. DeepSeek est présélectionné avec `deepseek-flash` via le protocole `openai-responses`, et le protocole peut passer à Chat Completions ou Anthropic Messages ; Qwen, Kimi, Zhipu et OpenAI sont aussi préconfigurés. Ollama, LM Studio, vLLM et llama.cpp en local ou sur le réseau local ne demandent aucune clé d'API.
 4. Lancez une enquête approfondie, passez en revue les constats, choisissez une option pour chacun, puis confirmez.
 
 **Langues.** L'interface est disponible en chinois simplifié, chinois traditionnel, anglais, japonais, français et allemand, et peut être changée dans les Paramètres. L'IA rédige aussi ses constats dans la langue choisie.
 
 **Configuration requise.** Windows 11 x64 (testé). Windows 10 avec le [runtime WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) devrait fonctionner, mais n'a pas été testé. L'exécutable n'est pas encore signé ; SmartScreen peut donc vous demander de confirmer le premier lancement.
 
-**Coût et durée.** Une exécution à profondeur standard sur la machine de développement a pris environ deux minutes et 1,3 à 1,5 million de jetons. Grâce au cache de prompts de DeepSeek, cinq exécutions ont coûté ¥0.73 au total, soit environ ¥0.15 chacune. Les niveaux plus profonds prennent plus de temps.
+**Coût et durée.** Une exécution à profondeur standard sur la machine de développement a pris environ deux minutes et 1,3 à 1,5 million de jetons. Grâce au cache de prompts de DeepSeek, cinq exécutions ont coûté ¥0.73 au total, soit environ ¥0.15 chacune. Les niveaux plus profonds prennent plus de temps. L'en-tête d'une exécution indique le tour, l'étape courante, le temps écoulé et les jetons, et « continuer » cumule ces totaux ; un flux interrompu ou une réponse 429/5xx est retenté après un court délai au lieu d'arrêter l'exécution.
 
 ## Fonctionnement
 
@@ -74,7 +75,7 @@ Les logiciels de nettoyage du commerce vident les caches que tout le monde poss�
 | Étape | Ce qui se passe |
 |---|---|
 | **Analyse** | Énumère le lecteur ou le dossier en parallèle et construit un index des tailles, des identifiants de fichier et des horodatages. Les points d'analyse sont listés, mais pas suivis. |
-| **Enquête approfondie** | Le modèle part de la vue d'ensemble et d'indices d'anomalies calculés localement (fichiers énormes, disques virtuels, grappes de fichiers de même taille, versions côte à côte, binaires multiplateformes), puis affine avec ses outils et signale ses constats dès que les preuves suffisent. Trois profondeurs sont proposées ; une exécution de suivi recherche les problèmes qui n'ont pas encore été signalés. |
+| **Enquête approfondie** | Le modèle part de la vue d'ensemble et d'indices d'anomalies calculés localement (fichiers énormes, disques virtuels, grappes de fichiers de même taille, versions côte à côte, binaires multiplateformes), puis affine avec ses outils et signale ses constats dès que les preuves suffisent. Trois profondeurs sont proposées (60/100/150 étapes) ; « continuer » reprend ce que le tour précédent a déjà vérifié, ne cherche que les problèmes non encore signalés, et cumule étapes, jetons et durée. |
 | **Confirmation** | Affiche, pour chaque option choisie, les fichiers qui seront déplacés ou les commandes qui seront exécutées, avec les avertissements et la nécessité éventuelle de droits d'administrateur. Les commandes extérieures aux modèles pris en charge doivent être cochées comme lues. |
 | **Exécution** | Les mises en quarantaine passent en premier. Les modèles pris en charge s'exécutent sous forme de tableaux d'arguments validés, jamais via un shell. |
 | **Récapitulatif** | Espace libre avant et après, octets en quarantaine avec un bouton de purge, résultats par option et étapes de prévention. |
@@ -92,6 +93,7 @@ Les logiciels de nettoyage du commerce vident les caches que tout le monde poss�
 ## Limitations connues
 
 - Les constats varient d'une exécution à l'autre. Les éléments volumineux comme le magasin de composants WinSxS ou les packages de pilotes en double ne sont pas signalés à chaque fois ; une exécution de suivi en couvre généralement davantage.
+- Un modèle local ne voit que sa fenêtre de contexte, souvent bien plus petite. Pare raccourcit les sorties d'outils et compacte plus tôt pour ces serveurs, ce qui donne généralement moins de constats qu'un modèle cloud.
 - Le jugement du modèle sur le fait qu'une application ait encore besoin d'un fichier n'est pas toujours cohérent. Les éléments marqués « 需谨慎 » (prudence requise) méritent un examen plus attentif, et la quarantaine permet de les récupérer.
 - Pare ne peut pas annuler les modèles et les commandes. Lisez attentivement la confirmation.
 - L'énumération des répertoires ne voit pas les métadonnées NTFS (`$MFT` et consorts) ni le stockage réservé ; une analyse de volume entier liste donc moins que l'espace utilisé. Les outils qui lisent la MFT, comme WizTree, peuvent afficher ces entrées.

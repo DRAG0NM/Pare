@@ -1,5 +1,5 @@
 // A deterministic fake disk for running the UI in a browser. Never used in the desktop app.
-import type { ActionResult, BatchSummary, HistoryEntry, Execution, ExecutionPreview, PreparedAction, AIEvent, AISettingsView, Backend, Finding, CandidateGroup, CandidateItem, CandidateView, Drive, Evidence, NodeTree, NodeView, Progress, ScanSummary } from './api'
+import type { ActionResult, BatchSummary, HistoryEntry, Execution, ExecutionPreview, PreparedAction, AIEvent, AISettingsView, Backend, Finding, CandidateGroup, CandidateItem, CandidateView, Drive, Evidence, NodeTree, NodeView, Progress, ScanSummary, InvestigationDepth } from './api'
 import { mt } from './mockText'
 
 type FakeNode = { name: string; kind: string; size: number; children: FakeNode[]; incomplete?: boolean }
@@ -167,15 +167,30 @@ export const mockEvents = {
 
 let timer: ReturnType<typeof setInterval> | undefined
 
+// Mirrors advisor.Providers in internal/advisor/settings.go.
 const providers = () => [
-  { id: 'deepseek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com', defaultModel: 'deepseek-chat' },
-  { id: 'qwen', name: mt('prov.qwen'), baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', defaultModel: 'qwen-plus' },
-  { id: 'kimi', name: 'Kimi', baseUrl: 'https://api.moonshot.cn/v1', defaultModel: 'moonshot-v1-32k' },
-  { id: 'zhipu', name: mt('prov.zhipu'), baseUrl: 'https://open.bigmodel.cn/api/paas/v4', defaultModel: 'glm-4-flash' },
-  { id: 'openai', name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', defaultModel: 'gpt-4o-mini' },
-  { id: 'custom', name: mt('prov.custom'), baseUrl: '', defaultModel: '' },
+  { id: 'deepseek', name: 'DeepSeek', defaultProtocol: 'openai-responses', baseUrl: 'https://api.deepseek.com', defaultModel: 'deepseek-flash', keyOptional: false, isLocal: false },
+  { id: 'qwen', name: mt('prov.qwen'), defaultProtocol: 'openai-chat', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', defaultModel: 'qwen-plus', keyOptional: false, isLocal: false },
+  { id: 'moonshot', name: 'Kimi', defaultProtocol: 'openai-chat', baseUrl: 'https://api.moonshot.cn/v1', defaultModel: 'moonshot-v1-8k', keyOptional: false, isLocal: false },
+  { id: 'zhipu', name: mt('prov.zhipu'), defaultProtocol: 'openai-chat', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', defaultModel: 'glm-4-flash', keyOptional: false, isLocal: false },
+  { id: 'openai', name: 'OpenAI', defaultProtocol: 'openai-responses', baseUrl: 'https://api.openai.com/v1', defaultModel: 'gpt-4o-mini', keyOptional: false, isLocal: false },
+  { id: 'ollama', name: 'Ollama（本地）', defaultProtocol: 'openai-chat', baseUrl: 'http://localhost:11434/v1', defaultModel: 'qwen2.5:14b', keyOptional: true, isLocal: true },
+  { id: 'lmstudio', name: 'LM Studio（本地）', defaultProtocol: 'openai-chat', baseUrl: 'http://localhost:1234/v1', defaultModel: 'local-model', keyOptional: true, isLocal: true },
+  { id: 'vllm', name: 'vLLM（本地/局域网）', defaultProtocol: 'openai-chat', baseUrl: 'http://localhost:8000/v1', defaultModel: '', keyOptional: true, isLocal: true },
+  { id: 'llamacpp', name: 'llama.cpp（本地）', defaultProtocol: 'openai-chat', baseUrl: 'http://localhost:8080/v1', defaultModel: '', keyOptional: true, isLocal: true },
+  { id: 'custom', name: mt('prov.custom'), defaultProtocol: 'openai-chat', baseUrl: '', defaultModel: '', keyOptional: true, isLocal: false },
 ]
-const aiSettings: AISettingsView = { provider: 'deepseek', baseUrl: providers()[0].baseUrl, model: providers()[0].defaultModel, hasKey: false, providers: [] }
+// Mirrors isLoopbackURL in internal/advisor/settings.go.
+const isLoopbackURL = (raw: string) => {
+  let host: string
+  try {
+    host = new URL(raw).hostname.replace(/^\[|\]$/g, '')
+  } catch {
+    return false
+  }
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1'
+}
+const aiSettings: AISettingsView = { provider: 'deepseek', protocol: 'openai-responses', baseUrl: providers()[0].baseUrl, model: providers()[0].defaultModel, hasKey: false, noKey: false, timeoutSeconds: 0, maxContextChars: 0, insecureSkipVerify: false, isLocal: false, providers: [] }
 
 const lancedbPaths = ['darwin-arm64', 'darwin-x64', 'linux-arm64-gnu', 'linux-arm64-musl', 'linux-x64-gnu', 'linux-x64-musl', 'win32-arm64-msvc'].map(
   (p) => `D:\\Projects\\pare\\node_modules\\@lancedb\\lancedb-${p}`,
@@ -277,21 +292,45 @@ let aiTimers: ReturnType<typeof setTimeout>[] = []
 let aiRunning = false
 let emittedFindings: Finding[] = []
 let consentResolve: ((allow: boolean) => void) | undefined
+// Step budgets mirror prompt.Depths in internal/advisor/prompt.go.
+const depthBudgets: Record<InvestigationDepth, number> = { standard: 60, deep: 100, thorough: 150 }
+let aiRun = 0
+let aiDepth: InvestigationDepth = 'standard'
+let aiMaxSteps = depthBudgets.standard
+let aiStep = 0
 let aiTokens = 0
+let aiStartedAt = 0
+// Totals carried over from earlier runs, so a continued dive accumulates like the real backend.
+let aiPriorSteps = 0
+let aiPriorTokens = 0
+let aiPriorElapsedMs = 0
 
 function aiEmit(e: AIEvent) {
+  aiStep = Math.max(aiStep, e.step)
   aiTokens += 400 + Math.round(Math.random() * 300)
-  mockEvents.emit('ai:event', { ...e, tokens: aiTokens })
+  const elapsedMs = aiStartedAt ? Date.now() - aiStartedAt : 0
+  mockEvents.emit('ai:event', { ...e, maxSteps: e.maxSteps ?? aiMaxSteps, totalSteps: e.totalSteps ?? aiPriorSteps + aiStep, tokens: aiTokens, totalTokens: aiPriorTokens + aiTokens, elapsedMs, totalElapsedMs: aiPriorElapsedMs + elapsedMs })
 }
 function aiAt(ms: number, fn: () => void) {
   aiTimers.push(setTimeout(() => aiRunning && fn(), ms))
 }
 function aiFinish(cancelled: boolean) {
+  const seconds = aiStartedAt ? (Date.now() - aiStartedAt) / 1000 : 0
+  const steps = aiStep
   aiRunning = false
   consentResolve = undefined
   aiTimers.forEach(clearTimeout)
   aiTimers = []
-  mockEvents.emit('ai:finished', { findings: emittedFindings, error: '', cancelled })
+  mockEvents.emit('ai:finished', {
+    findings: emittedFindings, error: '', cancelled, status: cancelled ? 'cancelled' : 'completed',
+    run: aiRun, depth: aiDepth, steps, maxSteps: aiMaxSteps,
+    totalSteps: aiPriorSteps + steps, tokens: aiTokens, totalTokens: aiPriorTokens + aiTokens,
+    seconds, totalSeconds: aiPriorElapsedMs / 1000 + seconds,
+  })
+  aiPriorSteps += steps
+  aiPriorTokens += aiTokens
+  aiPriorElapsedMs += Math.round(seconds * 1000)
+  aiStartedAt = 0
 }
 function aiFinding(i: number, step: number) {
   emittedFindings.push(mockFindings[i])
@@ -505,24 +544,48 @@ export const mockBackend: Backend = {
   },
   async SaveAISettings(input) {
     aiSettings.provider = input.provider
+    aiSettings.protocol = input.protocol
     aiSettings.baseUrl = input.baseUrl
     aiSettings.model = input.model
+    aiSettings.noKey = input.noKey
+    aiSettings.timeoutSeconds = input.timeoutSeconds
+    aiSettings.maxContextChars = input.maxContextChars
+    aiSettings.insecureSkipVerify = input.insecureSkipVerify
+    // Mirrors Settings.IsLocal in internal/advisor/settings.go: a preset local provider,
+    // or any base URL pointing at the loopback host.
+    const presetIsLocal = !!providers().find((p) => p.id === input.provider)?.isLocal
+    aiSettings.isLocal = presetIsLocal || isLoopbackURL(input.baseUrl)
     if (input.clearKey) aiSettings.hasKey = false
     if (input.apiKey) aiSettings.hasKey = true
   },
   async TestAI() {
     await new Promise((resolve) => setTimeout(resolve, 500))
-    if (!aiSettings.hasKey) throw new Error(mt('ai.notConfigured'))
+    if (!aiSettings.hasKey && !aiSettings.noKey) throw new Error(mt('ai.notConfigured'))
     return mt('ai.connOk')
   },
-  async StartInvestigation(scope, _note, _depth, continueRun) {
-    if (!aiSettings.hasKey) throw new Error(mt('ai.needKey'))
+  async StartInvestigation(scope, _note, depth, continueRun) {
+    if (!aiSettings.hasKey && !aiSettings.noKey) throw new Error(mt('ai.needKey'))
     refreshFindings()
     aiTimers.forEach(clearTimeout)
     aiTimers = []
-    aiRunning = true
+    const continuing = continueRun && emittedFindings.length > 0
+    if (!continuing) {
+      emittedFindings = []
+      aiRun = 0
+      aiPriorSteps = 0
+      aiPriorTokens = 0
+      aiPriorElapsedMs = 0
+    }
+    aiRun += 1
+    aiDepth = depth
+    aiMaxSteps = depthBudgets[depth] ?? depthBudgets.standard
+    aiStep = 0
     aiTokens = 0
-    if (continueRun && emittedFindings.length) {
+    aiStartedAt = Date.now()
+    aiRunning = true
+    // Same first event as the Go backend, so the header shows "run 2 (deep)" and the budget.
+    mockEvents.emit('ai:event', { kind: 'run_start', run: aiRun, depth: aiDepth, step: 0, maxSteps: aiMaxSteps, totalSteps: aiPriorSteps, totalTokens: aiPriorTokens, totalElapsedMs: aiPriorElapsedMs })
+    if (continuing) {
       aiEmit({ kind: 'thinking', step: 1 })
       aiAt(900, () => aiEmit({ kind: 'tool', step: 1, tool: 'list_dir', args: j({ path: 'C:\\Users\\me\\AppData\\Local\\Microsoft\\Edge\\User Data' }) }))
       aiAt(1600, () => aiFinding(3, 1))
@@ -538,7 +601,6 @@ export const mockBackend: Backend = {
       })
       return
     }
-    emittedFindings = []
     const dir = scope || root.path
     const envPath = 'C:\\Users\\me\\project\\.env'
     aiEmit({ kind: 'thinking', step: 1 })

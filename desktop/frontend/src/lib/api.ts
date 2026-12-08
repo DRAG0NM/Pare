@@ -76,9 +76,9 @@ export type CandidateView = {
   rules: CandidateGroup[]
 }
 
-export type Provider = { id: string; name: string; baseUrl: string; defaultModel: string }
-export type AISettingsView = { provider: string; baseUrl: string; model: string; hasKey: boolean; providers: Provider[] }
-export type AISettingsInput = { provider: string; baseUrl: string; model: string; apiKey: string; clearKey: boolean }
+export type Provider = { id: string; name: string; defaultProtocol: string; baseUrl: string; defaultModel: string; keyOptional: boolean; isLocal: boolean }
+export type AISettingsView = { provider: string; protocol: string; baseUrl: string; model: string; hasKey: boolean; noKey: boolean; timeoutSeconds: number; maxContextChars: number; insecureSkipVerify: boolean; isLocal: boolean; providers: Provider[] }
+export type AISettingsInput = { provider: string; protocol: string; baseUrl: string; model: string; apiKey: string; clearKey: boolean; noKey: boolean; timeoutSeconds: number; maxContextChars: number; insecureSkipVerify: boolean }
 
 export type Action = {
   kind: 'quarantine' | 'template' | 'command' | 'config' | 'manual'
@@ -107,18 +107,26 @@ export type Finding = {
 }
 
 export type AIEvent = {
-  kind: 'thinking' | 'tool' | 'result' | 'finding' | 'message' | 'error' | 'done'
+  kind: 'run_start' | 'retry' | 'thinking' | 'tool' | 'result' | 'finding' | 'message' | 'error' | 'done'
+  run?: number
+  depth?: InvestigationDepth
   step: number
+  maxSteps?: number
+  totalSteps?: number
+  phase?: 'investigating' | 'wrapping' | 'retrying'
   tool?: string
   args?: string
   text?: string
   finding?: Finding
   tokens?: number
+  totalTokens?: number
+  elapsedMs?: number
+  totalElapsedMs?: number
 }
 
 export type InvestigationDepth = 'standard' | 'deep' | 'thorough'
 export type AIConsent = { id: string; path: string; reason: string }
-export type AIFinished = { findings: Finding[]; error: string; cancelled: boolean }
+export type AIFinished = { findings: Finding[]; error: string; cancelled: boolean; status: 'completed' | 'cancelled' | 'error'; run: number; depth: InvestigationDepth; steps: number; maxSteps: number; totalSteps: number; tokens: number; totalTokens: number; seconds: number; totalSeconds: number }
 
 export type QuarantineItemView = { path: string; kind: 'file' | 'directory'; bytes: number; executable: boolean; reason: string }
 export type PreparedAction = {

@@ -31,6 +31,7 @@ Handelsübliche Cleaner räumen die Caches auf, die jeder hat. Der Speicherplatz
 ## Highlights
 
 - **Untersucht, statt Regeln abzugleichen.** Das Modell arbeitet mit schreibgeschützten Werkzeugen: dem Scan-Index, Dateiköpfen und Text, installierten Programmen, laufenden Prozessen und einem festen Satz von Diagnosen (WSL, Treiberspeicher, Komponentenspeicher, Schattenkopien, Docker, Ruhezustand). Jeder Befund wird mit Belegen geliefert.
+- **Jeder Anbieter, auch Ihr eigenes Gerät.** Drei Protokolle — OpenAI Responses, Chat Completions und Anthropic Messages — mit Voreinstellungen für DeepSeek, Qwen, Kimi, Zhipu und OpenAI sowie Ollama, LM Studio, vLLM und llama.cpp lokal oder im LAN, ganz ohne API Key.
 - **Ursachen und Vorbeugung.** Jeder Befund gibt an, ob die Verschwendung wieder anwachsen wird. Wenn ja, bietet Pare einen Vorbeugungsschritt an, etwa journald innerhalb von WSL zu begrenzen, den Sie nach der Bereinigung mit einem Klick ausführen können.
 - **Standardmäßig umkehrbar.** Dateien und Ordner werden in eine Quarantäne auf demselben Volume verschoben und lassen sich Stapel für Stapel wiederherstellen. Das endgültige Löschen ist ein eigener, ausdrücklicher Schritt.
 - **Doppelt geprüft.** Geschützte Speicherorte, Dateiidentität, Änderungen seit dem Scan und offene Handles werden beim Erstellen des Plans und noch einmal unmittelbar vor jedem Verschieben geprüft.
@@ -54,14 +55,14 @@ Handelsübliche Cleaner räumen die Caches auf, die jeder hat. Der Speicherplatz
 
 1. Laden Sie [Pare-0.4.0-win-x64.zip](https://github.com/DRAG0NM/Pare/releases/download/v0.4.0/Pare-0.4.0-win-x64.zip) herunter und entpacken Sie die Datei an einen beliebigen Ort. Die Anwendung ist portabel; es gibt nichts zu installieren. Die einzelne `pare-desktop.exe` und die SHA-256-Prüfsummen finden Sie auf der [Release-Seite](https://github.com/DRAG0NM/Pare/releases/tag/v0.4.0).
 2. Klicken Sie mit der rechten Maustaste darauf und wählen Sie **Als Administrator ausführen**, um einen vollständigen Scan zu erhalten. Ohne erhöhte Rechte werden Ordner, die nur SYSTEM lesen kann, als nicht lesbar aufgelistet.
-3. Wählen Sie ein Laufwerk. Wenn Sie die Bereinigungsphase zum ersten Mal öffnen, fragt Pare nach einem API-Schlüssel eines OpenAI-kompatiblen Anbieters. DeepSeek ist vorausgewählt; Qwen, Kimi, Zhipu, OpenAI und benutzerdefinierte Endpunkte stehen ebenfalls zur Verfügung.
+3. Wählen Sie ein Laufwerk. Wenn Sie die Bereinigungsphase zum ersten Mal öffnen, fragt Pare nach dem KI-Anbieter. DeepSeek ist mit `deepseek-flash` über das Protokoll `openai-responses` vorausgewählt, und das Protokoll lässt sich auf Chat Completions oder Anthropic Messages umstellen; Qwen, Kimi, Zhipu und OpenAI sind ebenfalls voreingestellt. Ein lokaler Server (Ollama, LM Studio, vLLM, llama.cpp) braucht keinen API Key.
 4. Starten Sie eine Tiefenanalyse, prüfen Sie die Befunde, wählen Sie für jeden eine Option und bestätigen Sie.
 
 **Sprachen.** Die Oberfläche ist auf Vereinfachtem Chinesisch, Traditionellem Chinesisch, Englisch, Japanisch, Französisch und Deutsch verfügbar und lässt sich in den Einstellungen umschalten. Auch die KI verfasst ihre Befunde in der gewählten Sprache.
 
 **Voraussetzungen.** Windows 11 x64 (getestet). Windows 10 mit der [WebView2-Laufzeit](https://developer.microsoft.com/microsoft-edge/webview2/) sollte funktionieren, wurde aber nicht getestet. Die ausführbare Datei ist noch nicht codesigniert, daher kann SmartScreen beim ersten Start um eine Bestätigung bitten.
 
-**Kosten und Dauer.** Ein Durchlauf in Standardtiefe dauerte auf dem Entwicklungsrechner etwa zwei Minuten und verbrauchte 1,3 bis 1,5 Millionen Token. Mit dem Prompt-Caching von DeepSeek kosteten fünf Durchläufe insgesamt ¥0.73, etwa ¥0.15 pro Durchlauf. Tiefere Stufen dauern länger.
+**Kosten und Dauer.** Ein Durchlauf in Standardtiefe dauerte auf dem Entwicklungsrechner etwa zwei Minuten und verbrauchte 1,3 bis 1,5 Millionen Token. Mit dem Prompt-Caching von DeepSeek kosteten fünf Durchläufe insgesamt ¥0.73, etwa ¥0.15 pro Durchlauf. Tiefere Stufen dauern länger. Die Kopfzeile eines Durchlaufs zeigt Runde, aktuellen Schritt, verstrichene Zeit und Token; „Weiter“ summiert diese Werte auf, und ein abbrechender Stream oder eine 429/5xx-Antwort wird nach kurzer Pause erneut versucht, statt den Lauf zu beenden.
 
 ## So funktioniert es
 
@@ -74,7 +75,7 @@ Handelsübliche Cleaner räumen die Caches auf, die jeder hat. Der Speicherplatz
 | Phase | Was geschieht |
 |---|---|
 | **Scan** | Zählt das Laufwerk oder den Ordner parallel auf und erstellt einen Index aus Größen, Datei-IDs und Zeitstempeln. Reparsepunkte werden aufgelistet, aber nicht verfolgt. |
-| **Tiefenanalyse** | Das Modell beginnt mit der Übersicht und lokal berechneten Hinweisen auf Auffälligkeiten (riesige Dateien, virtuelle Festplatten, Gruppen gleich großer Dateien, nebeneinander vorhandene Versionen, Binärdateien für mehrere Plattformen), grenzt dann mit seinen Werkzeugen ein und meldet Befunde, sobald die Belege ausreichen. Es gibt drei Tiefenstufen; ein Folgedurchlauf sucht nach Problemen, die noch nicht gemeldet wurden. |
+| **Tiefenanalyse** | Das Modell beginnt mit der Übersicht und lokal berechneten Hinweisen auf Auffälligkeiten (riesige Dateien, virtuelle Festplatten, Gruppen gleich großer Dateien, nebeneinander vorhandene Versionen, Binärdateien für mehrere Plattformen), grenzt dann mit seinen Werkzeugen ein und meldet Befunde, sobald die Belege ausreichen. Es gibt drei Tiefenstufen (60/100/150 Schritte); „Weiter“ übernimmt, was die vorige Runde bereits geprüft hat, sucht nur noch nicht gemeldete Probleme und summiert Schritte, Token und Dauer. |
 | **Bestätigen** | Zeigt für jede gewählte Option die Dateien, die verschoben werden, oder die Befehle, die ausgeführt werden, samt Warnungen und dem Hinweis, ob Administratorrechte nötig sind. Befehle außerhalb der unterstützten Vorlagen müssen als gelesen angehakt werden. |
 | **Ausführen** | Quarantänen laufen zuerst. Unterstützte Vorlagen werden als validierte Argument-Arrays ausgeführt, nie über eine Shell. |
 | **Zusammenfassung** | Freier Speicherplatz vor und nach der Bereinigung, Bytes in Quarantäne mit Löschen-Schaltfläche, Ergebnisse je Option und Vorbeugungsschritte. |
@@ -92,6 +93,7 @@ Handelsübliche Cleaner räumen die Caches auf, die jeder hat. Der Speicherplatz
 ## Bekannte Einschränkungen
 
 - Die Befunde schwanken zwischen den Durchläufen. Große Posten wie der WinSxS-Komponentenspeicher oder doppelte Treiberpakete werden nicht jedes Mal gemeldet; ein Folgedurchlauf deckt in der Regel mehr ab.
+- Ein lokales Modell sieht nur sein Kontextfenster, das meist deutlich kleiner ist. Pare kürzt für solche Server die Werkzeugausgaben und komprimiert früher, was in der Regel weniger Befunde ergibt als mit einem Cloud-Modell.
 - Die Einschätzung des Modells, ob eine Anwendung eine Datei noch braucht, ist nicht immer konsistent. Mit „需谨慎“ (Vorsicht) markierte Elemente verdienen einen genaueren Blick, und die Quarantäne hält sie wiederherstellbar.
 - Vorlagen und Befehle kann Pare nicht rückgängig machen. Lesen Sie die Bestätigung sorgfältig.
 - Die Verzeichnisaufzählung sieht weder NTFS-Metadaten (`$MFT` und Verwandte) noch reservierten Speicher, daher listet ein Scan des gesamten Volumes weniger auf, als belegt ist. Werkzeuge, die die MFT lesen, etwa WizTree, können diese Einträge anzeigen.

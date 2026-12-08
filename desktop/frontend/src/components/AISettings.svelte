@@ -4,6 +4,7 @@
   import { appearance, setTheme, type Theme } from '../lib/theme.svelte'
   import { i18n, locales, setLocale, t, type Locale } from '../lib/i18n.svelte'
   import { bt } from '../lib/backendText'
+  import { refreshInvestigationSettings } from '../lib/investigation.svelte'
 
   const themes: { id: Theme; label: string }[] = [
     { id: 'system', label: '跟随系统' },
@@ -15,10 +16,16 @@
 
   let loaded = $state<AISettingsView | null>(null)
   let provider = $state('')
+  let protocol = $state('openai-chat')
   let baseUrl = $state('')
   let model = $state('')
   let apiKey = $state('')
   let clearKey = $state(false)
+  let noKey = $state(false)
+  let timeoutSeconds = $state(0)
+  let maxContextChars = $state(0)
+  let insecureSkipVerify = $state(false)
+  let advanced = $state(false)
   let testing = $state(false)
   let result = $state<{ ok: boolean; text: string } | null>(null)
   let error = $state('')
@@ -44,8 +51,13 @@
       const s = await backend.GetAISettings()
       loaded = s
       provider = s.provider
+      protocol = s.protocol
       baseUrl = s.baseUrl
       model = s.model
+      noKey = s.noKey
+      timeoutSeconds = s.timeoutSeconds
+      maxContextChars = s.maxContextChars
+      insecureSkipVerify = s.insecureSkipVerify
     } catch (e) {
       error = String(e)
     }
@@ -58,13 +70,33 @@
     if (!p || p.id === 'custom') return
     baseUrl = p.baseUrl
     model = p.defaultModel
+    protocol = p.defaultProtocol
+    noKey = p.keyOptional
+  }
+  function changeProtocol() {
+    const deepseekBase = 'https://api.deepseek.com'
+    if (provider === 'deepseek' && protocol === 'anthropic' && baseUrl.replace(/\/+$/, '') === deepseekBase) baseUrl = `${deepseekBase}/anthropic`
+    else if (provider === 'deepseek' && protocol !== 'anthropic' && baseUrl.replace(/\/+$/, '') === `${deepseekBase}/anthropic`) baseUrl = deepseekBase
+  }
+  function normalizeBaseUrl() {
+    const value = baseUrl.trim()
+    if (!/^https?:\/\//i.test(value) && /^(localhost|127\.0\.0\.1|\[?::1\]?)(:\d+|\/|$)/i.test(value)) baseUrl = `http://${value}`
   }
 
+  const endpointPreview = $derived.by(() => {
+    const base = baseUrl.trim().replace(/\/+$/, '')
+    if (!base) return ''
+    if (protocol === 'anthropic') return base.endsWith('/messages') ? base : base.endsWith('/v1') ? `${base}/messages` : `${base}/v1/messages`
+    const suffix = protocol === 'openai-responses' ? '/responses' : '/chat/completions'
+    return base.endsWith(suffix) ? base : `${base}${suffix}`
+  })
+
   async function save() {
-    await backend.SaveAISettings({ provider, baseUrl: baseUrl.trim(), model: model.trim(), apiKey: apiKey.trim(), clearKey })
+    await backend.SaveAISettings({ provider, protocol, baseUrl: baseUrl.trim(), model: model.trim(), apiKey: apiKey.trim(), clearKey, noKey, timeoutSeconds, maxContextChars, insecureSkipVerify })
     if (loaded) loaded.hasKey = clearKey ? !!apiKey.trim() : loaded.hasKey || !!apiKey.trim()
     apiKey = ''
     clearKey = false
+    await refreshInvestigationSettings()
   }
 
   async function saveAndClose() {
@@ -140,8 +172,17 @@
         </select>
       </label>
       <label>
+        <span>{t('接口协议')}</span>
+        <select bind:value={protocol} onchange={changeProtocol}>
+          <option value="openai-responses">OpenAI Responses</option>
+          <option value="openai-chat">OpenAI Chat Completions</option>
+          <option value="anthropic">Anthropic Messages</option>
+        </select>
+      </label>
+      <label>
         <span>{t('接口地址')}</span>
-        <input type="text" bind:value={baseUrl} placeholder="https://…" />
+        <input type="text" bind:value={baseUrl} onblur={normalizeBaseUrl} placeholder="https://…" />
+        <span class="muted small">{t('实际请求地址：{url}', { url: endpointPreview })}</span>
       </label>
       <label>
         <span>{t('模型')} <span class="muted small">{t('模型名可修改')}</span></span>
@@ -149,12 +190,22 @@
       </label>
       <label>
         <span>API Key</span>
-        <input type="password" autocomplete="off" bind:value={apiKey} placeholder={hasKey ? t('已保存，留空则不修改') : t('粘贴 API Key')} />
+        <input type="password" autocomplete="off" bind:value={apiKey} placeholder={hasKey ? t('已保存，留空则不修改') : noKey ? t('本地服务可留空') : t('粘贴 API Key')} />
       </label>
+      {#if loaded.providers.find((p) => p.id === provider)?.keyOptional || baseUrl.includes('localhost') || baseUrl.includes('127.0.0.1') || baseUrl.includes('::1')}
+        <label class="check"><input type="checkbox" bind:checked={noKey} /><span>{t('无需 API Key（本地服务适用）')}</span></label>
+      {/if}
       {#if loaded.hasKey && !clearKey}
         <button class="link" onclick={() => (clearKey = true)}>{t('清除已保存的 Key')}</button>
       {:else if clearKey}
         <span class="small warn">{t('保存后将清除已保存的 Key')} <button class="link" onclick={() => (clearKey = false)}>{t('撤销')}</button></span>
+      {/if}
+
+      <button class="link" onclick={() => (advanced = !advanced)}>{advanced ? '▾' : '▸'} {t('高级设置')}</button>
+      {#if advanced}
+        <label><span>{t('单步等待超时（秒，0 为自动）')}</span><input type="number" min="0" bind:value={timeoutSeconds} /></label>
+        <label><span>{t('单次工具输出上限（字符，0 为默认）')}</span><input type="number" min="0" bind:value={maxContextChars} /></label>
+        <label class="check"><input type="checkbox" bind:checked={insecureSkipVerify} /><span>{t('允许自签 HTTPS 证书')}</span></label>
       {/if}
 
       {#if result}
@@ -264,6 +315,8 @@
     font-size: 12px;
     font-weight: 600;
   }
+  .check { flex-direction: row; align-items: center; gap: 8px; }
+  .check input { width: auto; }
   select {
     font: inherit;
     font-size: 13px;

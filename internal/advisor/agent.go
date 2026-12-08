@@ -27,16 +27,26 @@ const (
 	EventMessage  = "message"
 	EventError    = "error"
 	EventDone     = "done"
+	EventRunStart = "run_start"
+	EventRetry    = "retry"
 )
 
 type Event struct {
-	Kind    string   `json:"kind"`
-	Step    int      `json:"step"`
-	Tool    string   `json:"tool,omitempty"`
-	Args    string   `json:"args,omitempty"`
-	Text    string   `json:"text,omitempty"`
-	Finding *Finding `json:"finding,omitempty"`
-	Tokens  int      `json:"tokens,omitempty"`
+	Kind           string   `json:"kind"`
+	Run            int      `json:"run,omitempty"`
+	Depth          string   `json:"depth,omitempty"`
+	Step           int      `json:"step"`
+	MaxSteps       int      `json:"maxSteps,omitempty"`
+	TotalSteps     int      `json:"totalSteps,omitempty"`
+	Phase          string   `json:"phase,omitempty"`
+	Tool           string   `json:"tool,omitempty"`
+	Args           string   `json:"args,omitempty"`
+	Text           string   `json:"text,omitempty"`
+	Finding        *Finding `json:"finding,omitempty"`
+	Tokens         int      `json:"tokens,omitempty"`
+	TotalTokens    int      `json:"totalTokens,omitempty"`
+	ElapsedMs      int64    `json:"elapsedMs,omitempty"`
+	TotalElapsedMs int64    `json:"totalElapsedMs,omitempty"`
 }
 
 type chatter interface {
@@ -45,16 +55,33 @@ type chatter interface {
 
 type Agent struct {
 	// IDPrefix keeps finding IDs unique when a later run continues an earlier one.
-	IDPrefix string
-	Client   chatter
-	Tools    []Tool
-	MaxSteps int
+	IDPrefix       string
+	RunNumber      int
+	Depth          string
+	PriorVisited   []string
+	PriorSteps     int
+	PriorTokens    int
+	PriorElapsedMs int64
+	Client         chatter
+	Tools          []Tool
+	MaxSteps       int
 	// ResultLimit bounds how much of one tool result goes back to the model.
-	ResultLimit int
-	Emit        func(Event)
+	ResultLimit   int
+	CompactEvery  int
+	CompactLength int
+	Emit          func(Event)
 	// Coverage, when set, lists large directories no tool call has touched yet. The agent
 	// shows them to the model once, at two thirds of the budget or when it stops early.
 	Coverage func(visited []string) []string
+}
+
+type SessionOutcome struct {
+	Findings []Finding
+	Visited  []string
+	Steps    int
+	MaxSteps int
+	Tokens   int
+	Duration time.Duration
 }
 
 const reportFindingSchema = `{
@@ -109,6 +136,12 @@ const reportFindingSchema = `{
 // Run drives the conversation until the model stops calling tools or MaxSteps is reached.
 // It returns the findings reported along the way.
 func (a Agent) Run(ctx context.Context, system, user string) ([]Finding, error) {
+	out, err := a.RunSession(ctx, system, user)
+	return out.Findings, err
+}
+
+func (a Agent) RunSession(ctx context.Context, system, user string) (SessionOutcome, error) {
+	started := time.Now()
 	emit := a.Emit
 	if emit == nil {
 		emit = func(Event) {}
@@ -116,6 +149,10 @@ func (a Agent) Run(ctx context.Context, system, user string) ([]Finding, error) 
 	maxSteps := a.MaxSteps
 	if maxSteps <= 0 {
 		maxSteps = 40
+	}
+	run := a.RunNumber
+	if run <= 0 {
+		run = 1
 	}
 	limit := a.ResultLimit
 	if limit <= 0 {
@@ -141,7 +178,29 @@ func (a Agent) Run(ctx context.Context, system, user string) ([]Finding, error) 
 	samples := map[string]int{}
 	stepStart := map[int]int{}
 	compacted := 0
-	var visited []string
+	compactInterval := a.CompactEvery
+	if compactInterval <= 0 {
+		compactInterval = compactEvery
+	}
+	compactLength := a.CompactLength
+	if compactLength <= 0 {
+		compactLength = compactedLength
+	}
+	visited := append([]string(nil), a.PriorVisited...)
+	currentStep := 0
+	emitEvent := func(e Event) {
+		e.Run = run
+		e.Depth = a.Depth
+		e.MaxSteps = maxSteps
+		e.TotalSteps = a.PriorSteps + currentStep
+		e.TotalTokens = a.PriorTokens + tokens
+		e.ElapsedMs = time.Since(started).Milliseconds()
+		e.TotalElapsedMs = a.PriorElapsedMs + e.ElapsedMs
+		if e.Tokens == 0 {
+			e.Tokens = tokens
+		}
+		emit(e)
+	}
 	covered := a.Coverage == nil
 	remind := func() bool {
 		if covered {
@@ -156,29 +215,46 @@ func (a Agent) Run(ctx context.Context, system, user string) ([]Finding, error) 
 		return true
 	}
 	for step := 1; step <= maxSteps+wrapUpSteps; step++ {
+		currentStep = step
 		if err := ctx.Err(); err != nil {
-			return findings, err
+			return SessionOutcome{Findings: findings, Visited: visited, Steps: min(step-1, maxSteps), MaxSteps: maxSteps, Tokens: tokens, Duration: time.Since(started)}, err
 		}
 		stepStart[step] = len(messages)
-		if step > compactEvery && step%compactEvery == 1 {
-			compacted = compact(messages, compacted, stepStart[step-compactEvery])
+		if step > compactInterval && step%compactInterval == 1 {
+			compacted = compactTo(messages, compacted, stepStart[step-compactInterval], compactLength)
 		}
 		if step == maxSteps+1 {
 			// Out of investigation steps: let the model report what it already knows
 			// instead of losing the whole run.
 			wrapping = true
 			messages = append(messages, Message{Role: "user", Content: wrapUpPrompt})
-			emit(Event{Kind: EventMessage, Step: step, Text: fmt.Sprintf("已用完 %d 步调查，正在整理已确认的问题…", maxSteps)})
+			emitEvent(Event{Kind: EventMessage, Step: step, Phase: "wrapping", Text: fmt.Sprintf("已用完 %d 步调查，正在整理已确认的问题…", maxSteps)})
 		}
 		available := specs
 		if wrapping {
 			available = specs[len(specs)-1:]
 		}
-		emit(Event{Kind: EventThinking, Step: step, Tokens: tokens})
-		reply, usage, err := a.Client.Chat(ctx, messages, available)
+		emitEvent(Event{Kind: EventThinking, Step: step, Tokens: tokens, Phase: func() string {
+			if wrapping {
+				return "wrapping"
+			}
+			return "investigating"
+		}()})
+		chatClient := a.Client
+		if client, ok := chatClient.(Client); ok {
+			previous := client.OnRetry
+			client.OnRetry = func(attempt, maximum int, reason string, wait time.Duration) {
+				if previous != nil {
+					previous(attempt, maximum, reason, wait)
+				}
+				emitEvent(Event{Kind: EventRetry, Step: step, Phase: "retrying", Text: fmt.Sprintf("瞬时错误，%d/%d 次重试将在 %.1f 秒后进行：%s", attempt, maximum, wait.Seconds(), reason)})
+			}
+			chatClient = client
+		}
+		reply, usage, err := chatClient.Chat(ctx, messages, available)
 		if err != nil {
-			emit(Event{Kind: EventError, Step: step, Text: err.Error()})
-			return findings, err
+			emitEvent(Event{Kind: EventError, Step: step, Text: err.Error()})
+			return SessionOutcome{Findings: findings, Visited: visited, Steps: min(step, maxSteps), MaxSteps: maxSteps, Tokens: tokens, Duration: time.Since(started)}, err
 		}
 		tokens += usage.PromptTokens + usage.CompletionTokens
 		messages = append(messages, reply)
@@ -188,12 +264,20 @@ func (a Agent) Run(ctx context.Context, system, user string) ([]Finding, error) 
 			if !wrapping && step < maxSteps-coverageReserve && remind() {
 				continue
 			}
-			emit(Event{Kind: EventMessage, Step: step, Text: reply.Content, Tokens: tokens})
-			emit(Event{Kind: EventDone, Step: step, Tokens: tokens})
-			return findings, nil
+			text := reply.Content
+			if strings.TrimSpace(text) == "" {
+				if strings.TrimSpace(reply.Reasoning) != "" {
+					text = "模型仅返回了思考过程，未给出最终总结：" + clip(reply.Reasoning, 1200)
+				} else {
+					text = "模型返回了空内容，未给出有效结论。"
+				}
+			}
+			emitEvent(Event{Kind: EventMessage, Step: step, Text: text, Tokens: tokens})
+			emitEvent(Event{Kind: EventDone, Step: step, Tokens: tokens})
+			return SessionOutcome{Findings: findings, Visited: visited, Steps: min(step, maxSteps), MaxSteps: maxSteps, Tokens: tokens, Duration: time.Since(started)}, nil
 		}
 		if reply.Content != "" {
-			emit(Event{Kind: EventMessage, Step: step, Text: reply.Content})
+			emitEvent(Event{Kind: EventMessage, Step: step, Text: reply.Content})
 		}
 		for _, call := range reply.ToolCalls {
 			name, args := call.Function.Name, call.Function.Arguments
@@ -207,18 +291,18 @@ func (a Agent) Run(ctx context.Context, system, user string) ([]Finding, error) 
 					visited = append(visited, finding.Paths...)
 					finding.ID = a.IDPrefix + "f" + strconv.Itoa(len(findings)+1)
 					findings = append(findings, finding)
-					emit(Event{Kind: EventFinding, Step: step, Finding: &finding})
+					emitEvent(Event{Kind: EventFinding, Step: step, Finding: &finding})
 					result = "已记录 " + finding.ID
 				}
 			} else if wrapping {
 				result = "调查步数已用完，现在只能调用 report_finding。"
 			} else {
-				emit(Event{Kind: EventTool, Step: step, Tool: name, Args: args})
+				emitEvent(Event{Kind: EventTool, Step: step, Tool: name, Args: args})
 				if path := visitedPath(args); path != "" {
 					visited = append(visited, path)
 				}
 				result = a.call(ctx, tools, name, args) + samplingNote(samples, name, args)
-				emit(Event{Kind: EventResult, Step: step, Tool: name, Text: clip(result, 2000)})
+				emitEvent(Event{Kind: EventResult, Step: step, Tool: name, Text: clip(result, 2000)})
 			}
 			messages = append(messages, Message{Role: "tool", ToolCallID: call.ID, Content: clip(result, limit)})
 		}
@@ -230,9 +314,10 @@ func (a Agent) Run(ctx context.Context, system, user string) ([]Finding, error) 
 			messages = append(messages, Message{Role: "user", Content: fmt.Sprintf(nudgePrompt, step, maxSteps)})
 		}
 	}
-	emit(Event{Kind: EventMessage, Text: "调查结束（步数用完）。", Tokens: tokens})
-	emit(Event{Kind: EventDone, Tokens: tokens})
-	return findings, nil
+	currentStep = maxSteps + wrapUpSteps
+	emitEvent(Event{Kind: EventMessage, Step: currentStep, Text: "调查结束（步数用完）。", Tokens: tokens})
+	emitEvent(Event{Kind: EventDone, Step: currentStep, Tokens: tokens})
+	return SessionOutcome{Findings: findings, Visited: visited, Steps: maxSteps, MaxSteps: maxSteps, Tokens: tokens, Duration: time.Since(started)}, nil
 }
 
 // coverageReserve is the least budget left for an early-stop coverage check to be worth it.
@@ -251,9 +336,13 @@ const (
 
 // compact shortens tool results in messages[from:until] and returns the new watermark.
 func compact(messages []Message, from, until int) int {
+	return compactTo(messages, from, until, compactedLength)
+}
+
+func compactTo(messages []Message, from, until, limit int) int {
 	for i := from; i < until; i++ {
-		if messages[i].Role == "tool" && len([]rune(messages[i].Content)) > compactedLength {
-			messages[i].Content = clip(messages[i].Content, compactedLength) + "（较早的工具结果已压缩；需要细节请重新查询）"
+		if messages[i].Role == "tool" && len([]rune(messages[i].Content)) > limit {
+			messages[i].Content = clip(messages[i].Content, limit) + "（较早的工具结果已压缩；需要细节请重新查询）"
 		}
 	}
 	return max(from, until)

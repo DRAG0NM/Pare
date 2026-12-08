@@ -1,6 +1,3 @@
-// Package advisor asks an LLM for explanations and suggestions about scanned folders.
-// It never decides what gets executed: its output is advice that the UI shows next to
-// the rule evidence, and every executed item still passes the executor's checks.
 package advisor
 
 import (
@@ -8,50 +5,94 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 type Provider struct {
-	ID           string `json:"id"`
-	Name         string `json:"name"`
-	BaseURL      string `json:"baseUrl"`
-	DefaultModel string `json:"defaultModel"`
+	ID              string `json:"id"`
+	Name            string `json:"name"`
+	DefaultProtocol string `json:"defaultProtocol"`
+	BaseURL         string `json:"baseUrl"`
+	DefaultModel    string `json:"defaultModel"`
+	KeyOptional     bool   `json:"keyOptional"`
+	IsLocal         bool   `json:"isLocal"`
 }
 
-// Providers are presets for OpenAI-compatible endpoints. Model names change often, so
-// the UI lets the user edit both the URL and the model.
 var Providers = []Provider{
-	{ID: "deepseek", Name: "DeepSeek", BaseURL: "https://api.deepseek.com", DefaultModel: "deepseek-chat"},
-	{ID: "qwen", Name: "通义千问", BaseURL: "https://dashscope.aliyuncs.com/compatible-mode/v1", DefaultModel: "qwen-plus"},
-	{ID: "moonshot", Name: "Kimi", BaseURL: "https://api.moonshot.cn/v1", DefaultModel: "moonshot-v1-8k"},
-	{ID: "zhipu", Name: "智谱", BaseURL: "https://open.bigmodel.cn/api/paas/v4", DefaultModel: "glm-4-flash"},
-	{ID: "openai", Name: "OpenAI", BaseURL: "https://api.openai.com/v1", DefaultModel: "gpt-4o-mini"},
-	{ID: "custom", Name: "自定义", BaseURL: "", DefaultModel: ""},
+	{ID: "deepseek", Name: "DeepSeek", DefaultProtocol: ProtocolOpenAIResponses, BaseURL: "https://api.deepseek.com", DefaultModel: "deepseek-flash"},
+	{ID: "qwen", Name: "通义千问", DefaultProtocol: ProtocolOpenAIChat, BaseURL: "https://dashscope.aliyuncs.com/compatible-mode/v1", DefaultModel: "qwen-plus"},
+	{ID: "moonshot", Name: "Kimi", DefaultProtocol: ProtocolOpenAIChat, BaseURL: "https://api.moonshot.cn/v1", DefaultModel: "moonshot-v1-8k"},
+	{ID: "zhipu", Name: "智谱", DefaultProtocol: ProtocolOpenAIChat, BaseURL: "https://open.bigmodel.cn/api/paas/v4", DefaultModel: "glm-4-flash"},
+	{ID: "openai", Name: "OpenAI", DefaultProtocol: ProtocolOpenAIResponses, BaseURL: "https://api.openai.com/v1", DefaultModel: "gpt-4o-mini"},
+	{ID: "ollama", Name: "Ollama（本地）", DefaultProtocol: ProtocolOpenAIChat, BaseURL: "http://localhost:11434/v1", DefaultModel: "qwen2.5:14b", KeyOptional: true, IsLocal: true},
+	{ID: "lmstudio", Name: "LM Studio（本地）", DefaultProtocol: ProtocolOpenAIChat, BaseURL: "http://localhost:1234/v1", DefaultModel: "local-model", KeyOptional: true, IsLocal: true},
+	{ID: "vllm", Name: "vLLM（本地/局域网）", DefaultProtocol: ProtocolOpenAIChat, BaseURL: "http://localhost:8000/v1", KeyOptional: true, IsLocal: true},
+	{ID: "llamacpp", Name: "llama.cpp（本地）", DefaultProtocol: ProtocolOpenAIChat, BaseURL: "http://localhost:8080/v1", KeyOptional: true, IsLocal: true},
+	{ID: "custom", Name: "自定义", DefaultProtocol: ProtocolOpenAIChat, KeyOptional: true},
 }
 
 type Settings struct {
-	Provider string `json:"provider"`
-	BaseURL  string `json:"baseUrl"`
-	Model    string `json:"model"`
-	// APIKey is kept in memory only; on disk it is stored encrypted for the current
-	// Windows user (DPAPI).
-	APIKey string `json:"-"`
+	Provider           string `json:"provider"`
+	Protocol           string `json:"protocol"`
+	BaseURL            string `json:"baseUrl"`
+	Model              string `json:"model"`
+	NoKey              bool   `json:"noKey,omitempty"`
+	TimeoutSeconds     int    `json:"timeoutSeconds,omitempty"`
+	MaxContextChars    int    `json:"maxContextChars,omitempty"`
+	InsecureSkipVerify bool   `json:"insecureSkipVerify,omitempty"`
+	APIKey             string `json:"-"`
 }
-
 type storedSettings struct {
 	Settings
 	EncryptedKey string `json:"encryptedKey"`
 }
 
-// Configured reports whether enough is set to make a request.
-func (s Settings) Configured() bool {
-	return s.BaseURL != "" && s.Model != "" && s.APIKey != ""
+func (s Settings) RequiresAPIKey() bool {
+	if s.NoKey || s.APIKey != "" {
+		return false
+	}
+	for _, p := range Providers {
+		if p.ID == s.Provider && p.KeyOptional {
+			return false
+		}
+	}
+	return !isLoopbackURL(s.BaseURL)
+}
+func (s Settings) Configured() bool { return s.BaseURL != "" && s.Model != "" && !s.RequiresAPIKey() }
+func (s Settings) EffectiveResultLimit() int {
+	if s.MaxContextChars > 0 {
+		return s.MaxContextChars
+	}
+	for _, p := range Providers {
+		if p.ID == s.Provider && p.IsLocal {
+			return 4000
+		}
+	}
+	return 8000
+}
+
+func (s Settings) IsLocal() bool {
+	for _, p := range Providers {
+		if p.ID == s.Provider && p.IsLocal {
+			return true
+		}
+	}
+	return isLoopbackURL(s.BaseURL)
+}
+func isLoopbackURL(raw string) bool {
+	u, e := url.Parse(raw)
+	if e != nil {
+		return false
+	}
+	h := strings.Trim(u.Hostname(), "[]")
+	return h == "localhost" || h == "127.0.0.1" || h == "::1"
 }
 
 var ErrNoProtection = errors.New("secure key storage is only available on Windows")
 
-// DefaultPath is %APPDATA%\Pare\advisor.json.
 func DefaultPath() (string, error) {
 	dir, err := os.UserConfigDir()
 	if err != nil {
@@ -59,12 +100,11 @@ func DefaultPath() (string, error) {
 	}
 	return filepath.Join(dir, "Pare", "advisor.json"), nil
 }
-
-// Load returns zero settings with DeepSeek preselected when the file does not exist.
 func Load(path string) (Settings, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return Settings{Provider: Providers[0].ID, BaseURL: Providers[0].BaseURL, Model: Providers[0].DefaultModel}, nil
+		p := Providers[0]
+		return Settings{Provider: p.ID, Protocol: p.DefaultProtocol, BaseURL: p.BaseURL, Model: p.DefaultModel}, nil
 	}
 	if err != nil {
 		return Settings{}, err
@@ -73,41 +113,45 @@ func Load(path string) (Settings, error) {
 	if err := json.Unmarshal(data, &stored); err != nil {
 		return Settings{}, fmt.Errorf("parse %s: %w", path, err)
 	}
-	settings := stored.Settings
-	if stored.EncryptedKey != "" {
-		sealed, err := base64.StdEncoding.DecodeString(stored.EncryptedKey)
-		if err != nil {
-			return settings, fmt.Errorf("decode API key: %w", err)
-		}
-		key, err := unprotect(sealed)
-		if err != nil {
-			return settings, fmt.Errorf("decrypt API key (saved by another Windows user?): %w", err)
-		}
-		settings.APIKey = string(key)
+	s := stored.Settings
+	if s.Provider == "" {
+		s.Provider = "custom"
 	}
-	return settings, nil
+	if s.Protocol == "" {
+		s.Protocol = ProtocolOpenAIChat
+	}
+	if stored.EncryptedKey != "" {
+		sealed, e := base64.StdEncoding.DecodeString(stored.EncryptedKey)
+		if e != nil {
+			return s, fmt.Errorf("decode API key: %w", e)
+		}
+		key, e := unprotect(sealed)
+		if e != nil {
+			return s, fmt.Errorf("decrypt API key (saved by another Windows user?): %w", e)
+		}
+		s.APIKey = string(key)
+	}
+	return s, nil
 }
-
-// Save writes settings with the API key encrypted for the current Windows user.
-func Save(path string, settings Settings) error {
-	stored := storedSettings{Settings: settings}
-	if settings.APIKey != "" {
-		sealed, err := protect([]byte(settings.APIKey))
-		if err != nil {
-			return err
+func Save(path string, s Settings) error {
+	stored := storedSettings{Settings: s}
+	if s.APIKey != "" {
+		sealed, e := protect([]byte(s.APIKey))
+		if e != nil {
+			return e
 		}
 		stored.EncryptedKey = base64.StdEncoding.EncodeToString(sealed)
 	}
-	data, err := json.MarshalIndent(stored, "", "  ")
-	if err != nil {
-		return err
+	data, e := json.MarshalIndent(stored, "", "  ")
+	if e != nil {
+		return e
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
+	if e = os.MkdirAll(filepath.Dir(path), 0700); e != nil {
+		return e
 	}
-	temporary := path + ".tmp"
-	if err := os.WriteFile(temporary, data, 0o600); err != nil {
-		return err
+	tmp := path + ".tmp"
+	if e = os.WriteFile(tmp, data, 0600); e != nil {
+		return e
 	}
-	return os.Rename(temporary, path)
+	return os.Rename(tmp, path)
 }

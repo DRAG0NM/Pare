@@ -5,6 +5,7 @@ export const inv = $state({
   scope: '',
   note: '',
   running: false,
+  status: 'idle' as 'idle' | 'running' | 'completed' | 'cancelled' | 'error',
   finished: false,
   events: [] as AIEvent[],
   findings: [] as Finding[],
@@ -12,12 +13,21 @@ export const inv = $state({
   error: '',
   tokens: 0,
   step: 0,
+  run: 0,
+  maxSteps: 0,
+  totalSteps: 0,
+  totalTokens: 0,
+  runElapsedMs: 0,
+  totalElapsedMs: 0,
+  runSeconds: 0,
+  totalSeconds: 0,
   pendingConsent: null as AIConsent | null,
   chosen: {} as Record<string, number>,
   // Findings already executed (fully or partly); kept across continued runs.
   handled: {} as Record<string, 'done' | 'partial'>,
   depth: 'standard' as InvestigationDepth,
   continuing: false,
+  isLocal: false,
 })
 
 // The option a finding starts with. Only low-risk findings get one preselected, and only
@@ -34,12 +44,32 @@ export function choiceOf(f: Finding): number {
 }
 
 let initialized = false
+let runClientStartMs = 0
+let timer: ReturnType<typeof setInterval> | undefined
+
+function syncClock() {
+  if (!inv.running || !runClientStartMs) return
+  const elapsed = Date.now() - runClientStartMs
+  inv.runElapsedMs = Math.max(inv.runElapsedMs, elapsed)
+  inv.totalElapsedMs = Math.max(inv.totalElapsedMs, inv.totalSeconds * 1000 + elapsed)
+}
+
+export async function refreshInvestigationSettings() {
+  const settings = await backend.GetAISettings()
+  inv.isLocal = settings.isLocal
+}
 
 export function initInvestigation() {
   if (initialized) return
   initialized = true
+  void refreshInvestigationSettings().catch(() => {})
   onEvent<AIEvent>('ai:event', (e) => {
     inv.events.push(e)
+    if (e.kind === 'run_start') { inv.run = e.run ?? inv.run; inv.maxSteps = e.maxSteps ?? inv.maxSteps; inv.totalSteps = e.totalSteps ?? inv.totalSteps; inv.totalTokens = e.totalTokens ?? inv.totalTokens; inv.totalElapsedMs = e.totalElapsedMs ?? inv.totalElapsedMs; inv.step = 0; inv.runElapsedMs = 0; runClientStartMs = Date.now(); return }
+    if (e.totalSteps !== undefined) inv.totalSteps = e.totalSteps
+    if (e.totalTokens !== undefined) inv.totalTokens = e.totalTokens
+    if (e.elapsedMs !== undefined) inv.runElapsedMs = Math.max(inv.runElapsedMs, e.elapsedMs)
+    if (e.totalElapsedMs !== undefined) inv.totalElapsedMs = Math.max(inv.totalElapsedMs, e.totalElapsedMs)
     if (e.step > inv.step) inv.step = e.step
     if (e.tokens !== undefined) inv.tokens = e.tokens
     if (e.kind === 'finding' && e.finding) {
@@ -54,9 +84,21 @@ export function initInvestigation() {
   onEvent<AIConsent>('ai:consent', (c) => (inv.pendingConsent = c))
   onEvent<AIFinished>('ai:finished', (f) => {
     inv.running = false
+    inv.status = f.status || (f.cancelled ? 'cancelled' : f.error ? 'error' : 'completed')
     inv.finished = true
+    inv.run = f.run ?? inv.run
+    inv.maxSteps = f.maxSteps ?? inv.maxSteps
+    inv.totalSteps = f.totalSteps ?? inv.totalSteps
+    inv.totalTokens = f.totalTokens ?? inv.totalTokens
+    inv.tokens = f.tokens ?? inv.tokens
+    inv.runSeconds = f.seconds ?? 0
+    inv.totalSeconds = f.totalSeconds ?? 0
+    inv.runElapsedMs = inv.runSeconds * 1000
+    inv.totalElapsedMs = inv.totalSeconds * 1000
+    runClientStartMs = 0
     inv.pendingConsent = null
-    if (f.error) inv.error = f.error
+    if (inv.status === 'cancelled') inv.error = ''
+    else if (f.error) inv.error = f.error
     // The final list from the backend is authoritative.
     if (f.findings?.length) {
       inv.findings = f.findings
@@ -75,6 +117,7 @@ export function resetInvestigation() {
   inv.error = ''
   inv.tokens = 0
   inv.step = 0
+  inv.run = 0; inv.maxSteps = 0; inv.totalSteps = 0; inv.totalTokens = 0; inv.runElapsedMs = 0; inv.totalElapsedMs = 0; inv.runSeconds = 0; inv.totalSeconds = 0; inv.status = 'idle'
   inv.finished = false
   inv.pendingConsent = null
   inv.chosen = {}
@@ -82,11 +125,11 @@ export function resetInvestigation() {
 
 export async function startInvestigation(continueRun = false) {
   if (continueRun) {
-    inv.events = []
     inv.summary = ''
     inv.error = ''
-    inv.tokens = 0
     inv.step = 0
+    inv.runElapsedMs = 0
+    inv.runSeconds = 0
     inv.finished = false
     inv.pendingConsent = null
   } else {
@@ -94,12 +137,16 @@ export async function startInvestigation(continueRun = false) {
   }
   inv.continuing = continueRun
   inv.running = true
+  inv.status = 'running'
+  runClientStartMs = Date.now()
+  if (!timer) timer = setInterval(syncClock, 200)
   try {
     await backend.StartInvestigation(inv.scope, inv.note, inv.depth, continueRun)
   } catch (e) {
     inv.running = false
     inv.continuing = false
     inv.error = String(e).replace(/^Error:\s*/, '')
+    inv.status = 'error'; inv.finished = true
   }
 }
 

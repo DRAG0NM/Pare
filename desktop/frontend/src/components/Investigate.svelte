@@ -49,8 +49,12 @@
   // Handled findings sink to the bottom of the list (stable within each group).
   const sorted = $derived([...inv.findings.filter((f) => !inv.handled[f.id]), ...inv.findings.filter((f) => inv.handled[f.id])])
   const selected = $derived(inv.findings.find((f) => f.id === selectedId) ?? sorted[0] ?? null)
-  const canContinue = $derived(inv.finished && !inv.running && inv.findings.length > 0)
+  const canContinue = $derived(!inv.running && ['completed', 'cancelled', 'error'].includes(inv.status) && (inv.findings.length > 0 || inv.totalSteps > 0))
   const notConfigured = $derived(inv.error.includes('尚未配置'))
+  const liveRunSeconds = $derived(inv.status === 'running' ? inv.runElapsedMs / 1000 : inv.runSeconds)
+  const liveTotalSeconds = $derived(inv.status === 'running' ? inv.totalElapsedMs / 1000 : inv.totalSeconds)
+  function seconds(value: number) { const s = Math.floor(value); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
+  const depthLabel = $derived(t(depthOptions.find((d) => d.id === inv.depth)?.label ?? '标准'))
 
   const chosenActions = $derived.by(() => {
     const list: Action[] = []
@@ -120,15 +124,23 @@
           <button role="radio" aria-checked={inv.depth === d.id} class:on={inv.depth === d.id} disabled={inv.running} onclick={() => (inv.depth = d.id)}>{t(d.label)}</button>
         {/each}
       </div>
-      <span class="muted">{t('{hint}（按 DeepSeek 计费，通常不到 1 元）', { hint: depthHint ? t(depthHint) : '' })}</span>
+      <span class="muted">{inv.isLocal ? t('使用本地模型，无接口费用，耗时取决于本机硬件') : t('{hint}（深度越高调用次数越多，实际费用取决于所选服务商）', { hint: depthHint ? t(depthHint) : '' })}</span>
     </div>
     <div class="status small">
       {#if inv.running}
-        <span class="spinner" aria-hidden="true"></span><span>{inv.continuing ? t('继续深挖 · 第 {step} 步 · 已用 {tokens} tokens', { step: inv.step, tokens: inv.tokens }) : t('第 {step} 步 · 已用 {tokens} tokens', { step: inv.step, tokens: inv.tokens })}</span>
-      {:else if inv.error}
-        <span class="warn">{bt(inv.error)}</span>
-      {:else if inv.finished}
-        <span>{t('深挖完成，发现 {n} 个问题', { n: inv.findings.length })}</span>
+        <span class="spinner" aria-hidden="true"></span><span>{t('第 {run} 轮（{depth}）· 第 {step}/{maxSteps} 步 · 已用 {seconds}', { run: inv.run, depth: depthLabel, step: inv.step, maxSteps: inv.maxSteps, seconds: seconds(liveRunSeconds) })}{#if inv.run > 1} · {t('累计 {steps} 步 · {seconds} · {tokens} tokens', { steps: inv.totalSteps, seconds: seconds(liveTotalSeconds), tokens: inv.totalTokens })}{/if}{#if inv.events.at(-1)?.phase === 'wrapping'} · {t('整理中')}{/if}</span>
+        <span class="progress"><span style={`width:${Math.min(100, inv.maxSteps ? inv.step / inv.maxSteps * 100 : 0)}%`}></span></span>
+      {:else if inv.status === 'error' || inv.status === 'cancelled' || inv.status === 'completed'}
+        <span class:warn={inv.status === 'error'}>
+          {#if inv.status === 'error'}
+            {t('深挖出错：{error}（已保留 {n} 个问题 · 用时 {seconds}）', { error: bt(inv.error), n: inv.findings.length, seconds: seconds(inv.runSeconds) })}
+          {:else if inv.status === 'cancelled'}
+            {t('已停止深挖，保留已发现的 {n} 个问题 · 用时 {seconds}', { n: inv.findings.length, seconds: seconds(inv.runSeconds) })}
+          {:else}
+            {t('深挖完成，发现 {n} 个问题 · 用时 {seconds}', { n: inv.findings.length, seconds: seconds(inv.runSeconds) })}
+          {/if}
+          {#if inv.run > 1} · {t('累计用时 {seconds} · {steps} 步 · {tokens} tokens', { seconds: seconds(inv.totalSeconds), steps: inv.totalSteps, tokens: inv.totalTokens })}{/if}
+        </span>
       {:else}
         <span class="muted">{t('范围留空则深挖整个扫描位置。AI 会先看目录结构，再逐个深入。')}</span>
       {/if}
@@ -230,7 +242,11 @@
       <div class="log-body" bind:this={logEl}>
         {#if inv.events.length === 0}<p class="muted small">{t('暂无记录。')}</p>{/if}
         {#each inv.events as e, i}
-          {#if e.kind === 'thinking'}
+          {#if e.kind === 'run_start'}
+            <div class="run-separator">{t('第 {run} 轮 · {depth}（预算 {steps} 步）', { run: e.run ?? 1, depth: t(depthOptions.find((d) => d.id === e.depth)?.label ?? '标准'), steps: e.maxSteps ?? 0 })}</div>
+          {:else if e.kind === 'retry'}
+            <div class="ev warn">{t('瞬时错误，重试中')} · {bt(e.text ?? '')}</div>
+          {:else if e.kind === 'thinking'}
             <div class="ev muted">{t('第 {step} 步：思考中…', { step: e.step ?? 0 })}</div>
           {:else if e.kind === 'tool'}
             <div class="ev mono">{t('调用 {tool}', { tool: e.tool ?? '' })} <span class="muted" title={e.args}>{middle(e.args ?? '', 90)}</span></div>
@@ -376,7 +392,10 @@
     align-items: center;
     gap: 8px;
     min-height: 18px;
+    flex-wrap: wrap;
   }
+  .progress { flex: 1 0 100%; height: 3px; overflow: hidden; border-radius: 4px; background: var(--surface-2); }
+  .progress span { display: block; height: 100%; background: var(--signal); transition: width .2s; }
   .spinner {
     width: 7px;
     height: 7px;
@@ -608,6 +627,7 @@
     font-size: 12px;
     padding: 1px 0;
   }
+  .run-separator { margin: 8px 0 3px; padding-top: 5px; border-top: 1px solid var(--border-strong); font-size: 11px; color: var(--muted); font-weight: 600; }
   .ev.result {
     cursor: pointer;
     padding-left: 12px;
