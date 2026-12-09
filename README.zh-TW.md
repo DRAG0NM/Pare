@@ -125,6 +125,12 @@ go build -tags desktop,production -ldflags "-w -s -H windowsgui" -o pare-desktop
 
 Pare 以 [MIT 授權](LICENSE)發布。編譯進執行檔的所有元件的授權，彙整於 [desktop/THIRD_PARTY_LICENSES.txt](desktop/THIRD_PARTY_LICENSES.txt)；核心的相依套件聲明位於 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
-## DRAG0NM 的其他專案
+## DRAG0NM 的更多專案
 
-- [Pare-DSH](https://github.com/DRAG0NM/Pare-DSH) —— DeepSeek Harness 外掛，將 Pare 的唯讀磁碟調查工具與需逐次核准的可還原隔離清理接入 DSH。
+- [Pare-DSH](https://github.com/DRAG0NM/Pare-DSH) —— DeepSeek Harness 外掛，將 Pare 的唯讀 AI 磁碟調查與需逐次核准的可撤回隔離清理接入 DSH。
+- [Bridge-DSH](https://github.com/DRAG0NM/Bridge-DSH) —— 面向 DeepSeek Harness（Web 與桌面端）的可視化委派控制面板與 TLS 憑證固定的 MCP 橋接工具。
+- [Protean-DSH](https://github.com/DRAG0NM/Protean-DSH) —— 以資料定義電路設計：整合原理圖、網表與 ERC 檢查引擎，為 DeepSeek Harness 代理提供原生 EDA 工作流程。
+- [Matlab-DSH](https://github.com/DRAG0NM/Matlab-DSH) —— 在 DeepSeek Harness 中於本機執行 MATLAB / GNU Octave，或控制已登入的 MATLAB Online 工作階段。
+- [astro-theme-interleaf](https://github.com/DRAG0NM/astro-theme-interleaf) —— 著重安靜閱讀體驗、精緻排版與克制日式美學的 Astro 多語言部落格主題。
+- [heartwork](https://github.com/DRAG0NM/heartwork) —— 以個人基線對照的本地優先健康畫布，內建經證據門控的 AI 教練。
+- [SiteMind](https://github.com/DRAG0NM/SiteMind) —— 面向設施資產的認知型多代理，將手冊、SOP、費率表與工單轉化為可溯源的決策。

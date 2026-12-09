@@ -127,4 +127,10 @@ Pare est publié sous [licence MIT](LICENSE). Les licences de tout ce qui est co
 
 ## Autres projets de DRAG0NM
 
-- [Pare-DSH](https://github.com/DRAG0NM/Pare-DSH) — plugin DeepSeek Harness qui intègre les outils d'enquête disque en lecture seule de Pare et le nettoyage par quarantaine réversible soumis à approbation dans DSH.
+- [Pare-DSH](https://github.com/DRAG0NM/Pare-DSH) — Plugin DeepSeek Harness qui intègre à DSH l'enquête disque IA en lecture seule de Pare et son nettoyage par quarantaine réversible soumis à approbation.
+- [Bridge-DSH](https://github.com/DRAG0NM/Bridge-DSH) — Panneau de contrôle de délégation visuel et pont MCP à certificat TLS épinglé pour DeepSeek Harness (Web et bureau).
+- [Protean-DSH](https://github.com/DRAG0NM/Protean-DSH) — La conception de circuits comme données : schéma, netlist et moteur ERC réunis pour offrir aux agents DeepSeek Harness un flux EDA natif.
+- [Matlab-DSH](https://github.com/DRAG0NM/Matlab-DSH) — Exécuter MATLAB / GNU Octave en local depuis DeepSeek Harness, ou piloter une session MATLAB Online déjà connectée.
+- [astro-theme-interleaf](https://github.com/DRAG0NM/astro-theme-interleaf) — Thème de blog Astro multilingue pensé pour une lecture calme, une typographie soignée et une esthétique japonaise discrète.
+- [heartwork](https://github.com/DRAG0NM/heartwork) — Canevas de santé local-first mesuré à votre propre référence, avec un coach IA conditionné par les preuves.
+- [SiteMind](https://github.com/DRAG0NM/SiteMind) — Multi-agent cognitif pour les actifs immobiliers qui transforme manuels, procédures, tarifs et bons de travail en décisions traçables.
