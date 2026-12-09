@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: desktop/frontend/package.json
+
+      - name: Install Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Install frontend dependencies
+        run: pnpm --dir desktop/frontend install --frozen-lockfile
+
+      - name: Check frontend
+        run: pnpm --dir desktop/frontend run check
+
+      - name: Build frontend
+        run: pnpm --dir desktop/frontend run build
+
+      - name: Vet Go packages
+        run: go vet ./...
+
+      - name: Test all Go packages on Windows
+        if: runner.os == 'Windows'
+        run: go test ./...
+
+      # The desktop, actions, advisor, plan, rules, and tree suites rely on Windows
+      # paths or platform behavior. The Windows job runs those suites.
+      - name: Test portable Go packages on Linux
+        if: runner.os == 'Linux'
+        run: go test ./internal/cli ./internal/model ./internal/report ./internal/scanner
+
+      - name: Build Pare CLI on Windows
+        if: runner.os == 'Windows'
+        run: go build ./cmd/pare
+
+      - name: Build Pare desktop on Windows
+        if: runner.os == 'Windows'
+        run: go build -tags desktop,production -ldflags "-w -s -H windowsgui" ./desktop

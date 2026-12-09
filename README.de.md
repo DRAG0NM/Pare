@@ -17,11 +17,11 @@
 <p align="center">
   <a href="https://github.com/DRAG0NM/Pare/releases/download/v0.4.1/Pare-0.4.1-win-x64.zip"><img alt="Für Windows herunterladen" src="https://img.shields.io/badge/F%C3%BCr%20Windows%20herunterladen-v0.4.1%20Vorschau-d71920?style=for-the-badge&labelColor=0c0c0c&logo=windows&logoColor=white"></a>
 </p>
-<p align="center"><sub>Portable Zip-Datei · 5 MB · ohne Installer · <a href="https://github.com/DRAG0NM/Pare/releases/tag/v0.4.1">Versionshinweise und Prüfsummen</a></sub></p>
+<p align="center"><sub>Portable Zip-Datei · 9.5 MB · ohne Installer · <a href="https://github.com/DRAG0NM/Pare/releases/tag/v0.4.1">Versionshinweise und Prüfsummen</a></sub></p>
 
-Handelsübliche Cleaner räumen die Caches auf, die jeder hat. Der Speicherplatz, der tatsächlich verschwindet, hängt meist an einem einzelnen Rechner: ein Updater, der immer wieder denselben 300-MB-Installer herunterlädt, eine WSL-Festplatte, die wächst, aber nie schrumpft, eine Einstellung, die in den falschen Abschnitt geschrieben und stillschweigend ignoriert wurde, native Binärdateien für Plattformen, die dieser PC nie ausführen wird.
+# Pare
 
-**Pare schickt einen KI-Ermittler hinter genau diese Art von Verschwendung her.** Er liest den Scan, öffnet die Dateien, die er braucht, gleicht installierte Programme und den Systemzustand ab und erklärt jedes Problem: was es ist, warum es entstanden ist, ob es wiederkommt und was Sie dagegen tun können. Auf dem Datenträger ändert sich nichts, bevor Sie die genauen Elemente oder Befehle gesehen und bestätigt haben; Datei-Bereinigungen landen in einer Quarantäne, die sich rückgängig machen lässt.
+Handelsübliche Cleaner räumen die Caches auf, die jeder hat. Der Speicherplatz, der tatsächlich verschwindet, hängt meist an einem einzelnen Rechner: ein Updater, der immer wieder denselben 300-MB-Installer herunterlädt, eine WSL-Festplatte, die wächst, aber nie schrumpft, eine Einstellung, die in den falschen Abschnitt geschrieben und stillschweigend ignoriert wurde, native Binärdateien für Plattformen, die dieser PC nie ausführen wird. Pare ist ein KI-Ermittler für Windows-Datenträger: Er liest Ihren Scan, gleicht installierte Programme und den Systemzustand ab und lässt Sie jeden Eintrag oder Befehl bestätigen, bevor etwas in eine umkehrbare Quarantäne verschoben wird.
 
 <p align="center">
   <img src="docs/images/de/demo.gif" alt="Scan, KI-Untersuchung, Bestätigung und Zusammenfassung der Bereinigung" width="100%">
@@ -53,16 +53,33 @@ Handelsübliche Cleaner räumen die Caches auf, die jeder hat. Der Speicherplatz
 
 ## Erste Schritte
 
-1. Laden Sie [Pare-0.4.1-win-x64.zip](https://github.com/DRAG0NM/Pare/releases/download/v0.4.1/Pare-0.4.1-win-x64.zip) herunter und entpacken Sie die Datei an einen beliebigen Ort. Die Anwendung ist portabel; es gibt nichts zu installieren. Die einzelne `pare-desktop.exe` und die SHA-256-Prüfsummen finden Sie auf der [Release-Seite](https://github.com/DRAG0NM/Pare/releases/tag/v0.4.1).
-2. Klicken Sie mit der rechten Maustaste darauf und wählen Sie **Als Administrator ausführen**, um einen vollständigen Scan zu erhalten. Ohne erhöhte Rechte werden Ordner, die nur SYSTEM lesen kann, als nicht lesbar aufgelistet.
-3. Wählen Sie ein Laufwerk. Wenn Sie die Bereinigungsphase zum ersten Mal öffnen, fragt Pare nach dem KI-Anbieter. DeepSeek ist mit `deepseek-flash` über das Protokoll `openai-responses` vorausgewählt, und das Protokoll lässt sich auf Chat Completions oder Anthropic Messages umstellen; Qwen, Kimi, Zhipu und OpenAI sind ebenfalls voreingestellt. Ein lokaler Server (Ollama, LM Studio, vLLM, llama.cpp) braucht keinen API Key.
-4. Starten Sie eine Tiefenanalyse, prüfen Sie die Befunde, wählen Sie für jeden eine Option und bestätigen Sie.
+1. Laden Sie [Pare-0.4.1-win-x64.zip](https://github.com/DRAG0NM/Pare/releases/download/v0.4.1/Pare-0.4.1-win-x64.zip) herunter (oder holen Sie die eigenständige `pare-desktop.exe` und die SHA-256-Prüfsummen von der [Release-Seite](https://github.com/DRAG0NM/Pare/releases/tag/v0.4.1)) und entpacken Sie die Datei an einen beliebigen Ort:
 
-**Sprachen.** Die Oberfläche ist auf Vereinfachtem Chinesisch, Traditionellem Chinesisch, Englisch, Japanisch, Französisch und Deutsch verfügbar und lässt sich in den Einstellungen umschalten. Auch die KI verfasst ihre Befunde in der gewählten Sprache.
+```powershell
+Expand-Archive .\Pare-0.4.1-win-x64.zip -DestinationPath .\Pare
+# SHA-256 mit den Prüfsummen der Release-Seite vergleichen, dann pare-desktop.exe als Administrator ausführen
+Get-FileHash .\Pare-0.4.1-win-x64.zip -Algorithm SHA256
+```
 
-**Voraussetzungen.** Windows 11 x64 (getestet). Windows 10 mit der [WebView2-Laufzeit](https://developer.microsoft.com/microsoft-edge/webview2/) sollte funktionieren, wurde aber nicht getestet. Die ausführbare Datei ist noch nicht codesigniert, daher kann SmartScreen beim ersten Start um eine Bestätigung bitten.
+2. Klicken Sie mit der rechten Maustaste auf `pare-desktop.exe` und wählen Sie **Als Administrator ausführen**, um einen vollständigen Scan zu erhalten. Ohne erhöhte Rechte werden Ordner, die nur SYSTEM lesen kann, separat als nicht lesbar aufgelistet.
+3. Wählen Sie unter **Windows 11 x64** ein Laufwerk, konfigurieren Sie beim ersten Aufruf der Bereinigungsphase einen KI-Anbieter, starten Sie eine Tiefenanalyse, prüfen Sie jeden Befund und bestätigen Sie.
 
-**Kosten und Dauer.** Ein Durchlauf in Standardtiefe dauerte auf dem Entwicklungsrechner etwa zwei Minuten und verbrauchte 1,3 bis 1,5 Millionen Token. Mit dem Prompt-Caching von DeepSeek kosteten fünf Durchläufe insgesamt ¥0.73, etwa ¥0.15 pro Durchlauf. Tiefere Stufen dauern länger. Die Kopfzeile eines Durchlaufs zeigt Runde, aktuellen Schritt, verstrichene Zeit und Token; „Weiter“ summiert diese Werte auf, und ein abbrechender Stream oder eine 429/5xx-Antwort wird nach kurzer Pause erneut versucht, statt den Lauf zu beenden.
+Für skriptgesteuerte oder headless Workflows läuft der Kommandozeilenkern (`pare.exe`) direkt im Terminal:
+
+```powershell
+.\pare.exe scan --root 'D:\Workspace' --json '.\scan.json'
+.\pare.exe plan --scan '.\scan.json' --json '.\plan.json'
+```
+
+## Konfiguration
+
+- **KI-Anbieter und Protokolle.** Pare unterstützt drei Protokolle — **OpenAI Responses** (`openai-responses`), **Chat Completions** und **Anthropic Messages** — mit Voreinstellungen für DeepSeek (standardmäßig `deepseek-flash` über Responses), Qwen, Kimi, Zhipu und OpenAI. Lokale oder im LAN laufende Server mit **Ollama**, **LM Studio**, **vLLM** oder **llama.cpp** benötigen keinen API Key.
+- **Speicherung der API-Schlüssel.** Schlüssel werden mit Windows DPAPI unter `%APPDATA%\Pare\advisor.json` verschlüsselt und können nur von Ihrem Windows-Konto entschlüsselt werden.
+- **Untersuchungstiefe und Wiederholungen.** Wählen Sie pro Tiefenanalyse zwischen 60, 100 und 150 Schritten; ein Folgedurchlauf setzt die bisherige Abdeckung fort und summiert die Werte. Abbrechende Streams und `429`/`5xx`-Antworten werden automatisch mit Backoff wiederholt.
+- **Sprache von Oberfläche und Bericht.** Wechseln Sie in den **Einstellungen** zwischen Englisch, Vereinfachtem Chinesisch, Traditionellem Chinesisch, Japanisch, Französisch und Deutsch; die KI verfasst ihre Befunde in der gewählten Sprache.
+- **CLI-Optionen.** `pare plan` akzeptiert `--ttl` (Standard `24h`), und `pare apply` akzeptiert `--quarantine`, um das Standardverzeichnis `\.pare-quarantine` auf dem Zielvolume zu überschreiben.
+
+**Benchmark-Hinweis.** Auf dem Entwicklungsrechner dauerte ein Durchlauf in Standardtiefe etwa zwei Minuten und verbrauchte 1,3 bis 1,5 Millionen Token. Mit dem Prompt-Caching von DeepSeek kosteten fünf Durchläufe insgesamt ¥0.73 (etwa ¥0.15 pro Durchlauf).
 
 ## So funktioniert es
 
@@ -90,13 +107,7 @@ Handelsübliche Cleaner räumen die Caches auf, die jeder hat. Der Speicherplatz
 - **Wo Ihr Schlüssel liegt.** Der API-Schlüssel wird mit Windows DPAPI verschlüsselt unter `%APPDATA%\Pare\advisor.json` abgelegt und kann nur von Ihrem Windows-Konto entschlüsselt werden.
 - **Was nie angetastet wird.** Das Stammverzeichnis des Volumes, `Windows` (außer den Ordnern für temporäre Dateien, Update-Downloads und Speicherabbilder), `System Volume Information`, der Papierkorb, `Recovery`, die Stammverzeichnisse von Profil und `AppData`, Auslagerungs- und Ruhezustandsdateien, `ProgramData\Microsoft` sowie `Program Files\WindowsApps` werden vom Ausführer selbst abgelehnt, was auch immer das Modell vorschlägt.
 
-## Bekannte Einschränkungen
-
-- Die Befunde schwanken zwischen den Durchläufen. Große Posten wie der WinSxS-Komponentenspeicher oder doppelte Treiberpakete werden nicht jedes Mal gemeldet; ein Folgedurchlauf deckt in der Regel mehr ab.
-- Ein lokales Modell sieht nur sein Kontextfenster, das meist deutlich kleiner ist. Pare kürzt für solche Server die Werkzeugausgaben und komprimiert früher, was in der Regel weniger Befunde ergibt als mit einem Cloud-Modell.
-- Die Einschätzung des Modells, ob eine Anwendung eine Datei noch braucht, ist nicht immer konsistent. Mit „需谨慎“ (Vorsicht) markierte Elemente verdienen einen genaueren Blick, und die Quarantäne hält sie wiederherstellbar.
-- Vorlagen und Befehle kann Pare nicht rückgängig machen. Lesen Sie die Bestätigung sorgfältig.
-- Die Verzeichnisaufzählung sieht weder NTFS-Metadaten (`$MFT` und Verwandte) noch reservierten Speicher, daher listet ein Scan des gesamten Volumes weniger auf, als belegt ist. Werkzeuge, die die MFT lesen, etwa WizTree, können diese Einträge anzeigen.
+Siehe [docs/known-limitations.md](docs/known-limitations.md) für Grenzen der Scanabdeckung, Hinweise zum Modellkontext und Details zur Plattformkompatibilität sowie [SECURITY.md](SECURITY.md) für die Meldung von Schwachstellen und die Sicherheitsgarantien.
 
 ## Aus dem Quellcode bauen
 
@@ -113,3 +124,7 @@ Der Kommandozeilenkern (`pare scan`, `plan`, `apply`, `undo`) ist in [docs/cli.m
 ## Lizenz
 
 Pare wird unter der [MIT-Lizenz](LICENSE) veröffentlicht. Die Lizenzen aller in die ausführbare Datei einkompilierten Komponenten sind in [desktop/THIRD_PARTY_LICENSES.txt](desktop/THIRD_PARTY_LICENSES.txt) zusammengestellt; der Hinweis zu den Abhängigkeiten des Kerns steht in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Weitere Projekte von DRAG0NM
+
+- [Pare-DSH](https://github.com/DRAG0NM/Pare-DSH) — DeepSeek-Harness-Plugin, das Pares schreibgeschützte Datenträger-Untersuchungswerkzeuge und die freigabegesteuerte, umkehrbare Quarantäne-Bereinigung in DSH einbindet.

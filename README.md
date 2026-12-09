@@ -17,18 +17,18 @@
 <p align="center">
   <a href="https://github.com/DRAG0NM/Pare/releases/download/v0.4.1/Pare-0.4.1-win-x64.zip"><img alt="Download for Windows" src="https://img.shields.io/badge/Download%20for%20Windows-v0.4.1%20preview-d71920?style=for-the-badge&labelColor=0c0c0c&logo=windows&logoColor=white"></a>
 </p>
-<p align="center"><sub>Portable zip · 5 MB · no installer · <a href="https://github.com/DRAG0NM/Pare/releases/tag/v0.4.1">release notes and checksums</a></sub></p>
+<p align="center"><sub>Portable zip · 9.5 MB · no installer · <a href="https://github.com/DRAG0NM/Pare/releases/tag/v0.4.1">release notes and checksums</a></sub></p>
 
-Commercial cleaners clear the caches everyone has. The space that actually goes missing is usually specific to one machine: an updater that downloads the same 300 MB installer over and over, a WSL disk that grows but never shrinks, a setting that was written to the wrong section and silently ignored, native binaries for platforms this PC will never run.
+# Pare
 
-**Pare sends an AI investigator after that kind of waste.** It reads the scan, opens the files it needs, cross-checks installed programs and system state, and explains each problem: what it is, why it happened, whether it will come back, and what you can do about it. Nothing changes on disk until you have seen the exact items or commands and confirmed them, and file cleanups go to a quarantine you can undo.
+Commercial cleaners clear the caches everyone has, while the space actually going missing is usually specific to one machine: an updater that downloads the same 300 MB installer over and over, a WSL disk that grows but never shrinks, a setting written to the wrong section and silently ignored, or native binaries for platforms this PC will never run. Pare is an AI disk investigator for Windows that reads your scan, cross-checks installed programs and system state, and lets you confirm every item or command before moving anything into a reversible quarantine.
 
 <p align="center">
   <img src="docs/images/en/demo.gif" alt="Scan, AI investigation, confirmation and cleanup summary" width="100%">
 </p>
 <p align="center"><sub>Screens recorded from the built-in demo mode; the data is illustrative.</sub></p>
 
-## Highlights
+## Features
 
 - **Investigates instead of matching rules.** The model works with read-only tools over the scan index, file headers and text, installed programs, running processes and a fixed set of diagnostics (WSL, driver store, component store, shadow copies, Docker, hibernation). Every finding carries its evidence.
 - **Any provider, including your own machine.** Three wire protocols — OpenAI Responses, Chat Completions and Anthropic Messages — with presets for DeepSeek, Qwen, Kimi, Zhipu and OpenAI, plus Ollama, LM Studio, vLLM and llama.cpp on this PC or your LAN, which need no API key.
@@ -51,18 +51,35 @@ Commercial cleaners clear the caches everyone has. The space that actually goes 
   </tr>
 </table>
 
-## Getting started
+## Quick start
 
-1. Download [Pare-0.4.1-win-x64.zip](https://github.com/DRAG0NM/Pare/releases/download/v0.4.1/Pare-0.4.1-win-x64.zip) and extract it anywhere. It is portable; there is nothing to install. The bare `pare-desktop.exe` and SHA-256 checksums are on the [release page](https://github.com/DRAG0NM/Pare/releases/tag/v0.4.1).
-2. Right-click it and choose **Run as administrator** for a complete scan. Without elevation, folders that only SYSTEM can read are listed as unreadable.
-3. Pick a drive. When you open the clean stage for the first time, Pare asks for the AI provider. DeepSeek is preselected with `deepseek-flash` over the Responses API, and the protocol can be switched to Chat Completions or Anthropic Messages; Qwen, Kimi, Zhipu and OpenAI are preset too. Ollama, LM Studio, vLLM and llama.cpp on your machine or LAN need no API key.
-4. Start a deep dive, review the findings, choose an option for each, and confirm.
+1. Download [Pare-0.4.1-win-x64.zip](https://github.com/DRAG0NM/Pare/releases/download/v0.4.1/Pare-0.4.1-win-x64.zip) (or grab the standalone `pare-desktop.exe` and SHA-256 checksums from the [release page](https://github.com/DRAG0NM/Pare/releases/tag/v0.4.1)) and extract it anywhere:
 
-**Languages.** The interface is available in Simplified Chinese, Traditional Chinese, English, Japanese, French and German, and can be switched in Settings. The AI writes its findings in the chosen language too.
+```powershell
+Expand-Archive .\Pare-0.4.1-win-x64.zip -DestinationPath .\Pare
+# Verify SHA-256 against the release checksums, then run pare-desktop.exe as administrator
+Get-FileHash .\Pare-0.4.1-win-x64.zip -Algorithm SHA256
+```
 
-**Requirements.** Windows 11 x64 (tested). Windows 10 with the [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/) should work but has not been tested. The executable is not code-signed yet, so SmartScreen may ask you to confirm the first launch.
+2. Right-click `pare-desktop.exe` and choose **Run as administrator** for a complete scan. Without elevation, folders that only SYSTEM can read are listed separately as unreadable.
+3. Pick a drive on **Windows 11 x64**, configure an AI provider on first entry to the clean stage, start a deep dive, review each finding, and confirm.
 
-**Cost and time.** A standard-depth run on the development machine took about two minutes and 1.3–1.5 million tokens. With DeepSeek's prompt caching, five runs cost ¥0.73 in total, about ¥0.15 each. Deeper levels take longer. The header of a run shows the round, current step, elapsed time and tokens, and a continued dive keeps adding to those totals; a dropped stream or a 429/5xx reply is retried with a short backoff instead of ending the run.
+For scripted or headless workflows, the CLI core (`pare.exe`) runs directly from the terminal:
+
+```powershell
+.\pare.exe scan --root 'D:\Workspace' --json '.\scan.json'
+.\pare.exe plan --scan '.\scan.json' --json '.\plan.json'
+```
+
+## Configuration
+
+- **AI providers and wire protocols.** Pare supports three wire protocols — **OpenAI Responses** (`openai-responses`), **Chat Completions**, and **Anthropic Messages** — with presets for DeepSeek (default `deepseek-flash` over Responses), Qwen, Kimi, Zhipu, and OpenAI. Local or LAN servers running **Ollama**, **LM Studio**, **vLLM**, or **llama.cpp** require no API key.
+- **API key storage.** Keys are encrypted with Windows DPAPI under `%APPDATA%\Pare\advisor.json` and can only be decrypted by your Windows account.
+- **Investigation depth and retries.** Choose between 60, 100, and 150 steps per deep dive; a follow-up run continues from prior coverage and accumulates totals. Dropped streams and `429`/`5xx` responses retry automatically with backoff.
+- **Interface and report language.** Switch between English, Simplified Chinese, Traditional Chinese, Japanese, French, and German in **Settings**; the AI writes its findings in the selected language.
+- **CLI options.** `pare plan` accepts `--ttl` (default `24h`), and `pare apply` accepts `--quarantine` to override the default `\.pare-quarantine` directory on the target volume.
+
+**Benchmark note.** On the development machine, a standard-depth run took about two minutes and 1.3–1.5 million tokens. With DeepSeek's prompt caching, five runs cost ¥0.73 in total (about ¥0.15 each).
 
 ## How it works
 
@@ -90,13 +107,7 @@ Commercial cleaners clear the caches everyone has. The space that actually goes 
 - **Where your key lives.** The API key is encrypted with Windows DPAPI under `%APPDATA%\Pare\advisor.json` and can only be decrypted by your Windows account.
 - **What is never touched.** The volume root, `Windows` (except its temp, update-download and dump folders), `System Volume Information`, the recycle bin, `Recovery`, profile and `AppData` roots, page and hibernation files, `ProgramData\Microsoft` and `Program Files\WindowsApps` are refused by the executor itself, whatever the model suggests.
 
-## Known limitations
-
-- Findings vary between runs. Large items such as the WinSxS component store or duplicate driver packages are not reported every time; a follow-up run usually covers more.
-- A local model only sees the context window it was started with. Pare shortens tool output and compacts earlier for those servers, which usually means fewer findings than a cloud model gives.
-- The model's judgement of whether an application still needs a file is not always consistent. Items marked "需谨慎" (careful) deserve a closer look, and quarantine keeps them recoverable.
-- Templates and commands cannot be undone by Pare. Read the confirmation carefully.
-- Directory enumeration cannot see NTFS metadata (`$MFT` and friends) or reserved storage, so a whole-volume scan lists less than the used space. Tools that read the MFT, such as WizTree, can show these entries.
+See [docs/known-limitations.md](docs/known-limitations.md) for scan coverage boundaries, model context notes, and platform compatibility details, and [SECURITY.md](SECURITY.md) for vulnerability reporting and security guarantees.
 
 ## Build from source
 
@@ -113,3 +124,7 @@ The command-line core (`pare scan`, `plan`, `apply`, `undo`) is documented in [d
 ## License
 
 Pare is released under the [MIT License](LICENSE). Licenses of everything compiled into the executable are collected in [desktop/THIRD_PARTY_LICENSES.txt](desktop/THIRD_PARTY_LICENSES.txt); the core's dependency notice is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## More by DRAG0NM
+
+- [Pare-DSH](https://github.com/DRAG0NM/Pare-DSH) — DeepSeek Harness plugin wrapping Pare's read-only investigation tools and approval-gated quarantine cleanup.

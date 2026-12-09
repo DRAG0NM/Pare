@@ -17,11 +17,11 @@
 <p align="center">
   <a href="https://github.com/DRAG0NM/Pare/releases/download/v0.4.1/Pare-0.4.1-win-x64.zip"><img alt="下載 Windows 版" src="https://img.shields.io/badge/%E4%B8%8B%E8%BC%89%20Windows%20%E7%89%88-v0.4.1%20%E9%A0%90%E8%A6%BD%E7%89%88-d71920?style=for-the-badge&labelColor=0c0c0c&logo=windows&logoColor=white"></a>
 </p>
-<p align="center"><sub>可攜式壓縮檔 · 5 MB · 免安裝 · <a href="https://github.com/DRAG0NM/Pare/releases/tag/v0.4.1">版本說明與檢查碼</a></sub></p>
+<p align="center"><sub>可攜式壓縮檔 · 9.5 MB · 免安裝 · <a href="https://github.com/DRAG0NM/Pare/releases/tag/v0.4.1">版本說明與檢查碼</a></sub></p>
 
-一般的清理軟體清的是每台電腦都有的快取。真正讓硬碟空間越來越少的，往往是只屬於這台電腦的問題：更新程式一遍又一遍重複下載同一個 300 MB 的安裝檔，WSL 虛擬磁碟只增不減，設定寫到錯誤的區段而被默默忽略，還有這台電腦永遠不會執行的平台所附帶的原生二進位檔。
+# Pare
 
-**Pare 派出 AI 調查員，專門追查這類浪費。** 它會讀取掃描結果、開啟需要查看的檔案、交叉比對已安裝的程式與系統狀態，並把每個問題說明清楚：是什麼、為什麼會發生、會不會再次出現，以及可以怎麼處理。在您看過確切的項目或指令並確認之前，磁碟上不會有任何變動；檔案類的清理會先移到隔離區，隨時可以還原。
+一般的清理軟體清的是每台電腦都有的快取，真正讓硬碟空間越來越少的，往往是只屬於這台電腦的問題：更新程式一遍又一遍重複下載同一個 300 MB 的安裝檔、WSL 虛擬磁碟只增不減、設定寫到錯誤的區段而被默默忽略，還有這台電腦永遠不會執行的平台所附帶的原生二進位檔。Pare 是 Windows 的 AI 磁碟調查員，它讀取掃描索引並交叉比對已安裝的程式與系統狀態，在把任何項目移入可還原的隔離區之前，先讓你確認每一項發現或指令。
 
 <p align="center">
   <img src="docs/images/zh-TW/demo.gif" alt="掃描、AI 深入調查、確認與清理摘要" width="100%">
@@ -33,7 +33,7 @@
 - **以調查取代規則比對。** 模型使用的工具都是唯讀的：查詢掃描索引、檢視檔案標頭與文字內容、列出已安裝的程式與執行中的處理程序，以及一組固定的診斷項目（WSL、驅動程式存放區、元件存放區、磁碟區陰影複製、Docker、休眠）。每項發現都附有佐證。
 - **服務供應商任你選，也能用本機模型。** 支援三種介面協定——OpenAI Responses、Chat Completions 和 Anthropic Messages；預設 DeepSeek、Qwen、Kimi、Zhipu、OpenAI，也可以連接本機或區域網路裡的 Ollama、LM Studio、vLLM、llama.cpp，本機服務不需要填 API Key。
 - **找出根本原因，也預防再次發生。** 每項發現都會說明這些浪費會不會再長回來。如果會，Pare 會提供預防步驟，例如替 WSL 內的 journald 設定大小上限，清理完成後只要按一下即可執行。
-- **預設可還原。** 檔案與資料夾會移到同一個磁碟區的隔離區，可以依批次還原。永久刪除是獨立且需要您明確操作的步驟。
+- **預設可還原。** 檔案與資料夾會移到同一個磁碟區的隔離區，可以依批次還原。永久刪除是獨立且需要你明確操作的步驟。
 - **雙重檢查。** 受保護的位置、檔案識別資訊、掃描後的異動，以及已開啟的控制代碼，會在建立計畫時檢查一次，並在每次移動前再檢查一次。
 - **數字是實測的。** 清理前後的可用空間是實際量測而來，不是估算；仍保留在隔離區的空間則另外列出。
 - **掃描快速又完整。** 以平行方式列舉目錄；以系統管理員身分執行時會啟用備份權限，僅限系統存取的資料夾也會被計入，而不是被默默略過。
@@ -51,18 +51,35 @@
   </tr>
 </table>
 
-## 開始使用
+## 快速安裝與使用
 
-1. 下載 [Pare-0.4.1-win-x64.zip](https://github.com/DRAG0NM/Pare/releases/download/v0.4.1/Pare-0.4.1-win-x64.zip)，解壓縮到任意位置即可。這是可攜式版本，不需要安裝。單獨的 `pare-desktop.exe` 與 SHA-256 檢查碼放在[發行頁面](https://github.com/DRAG0NM/Pare/releases/tag/v0.4.1)。
-2. 按右鍵並選擇**以系統管理員身分執行**，才能進行完整掃描。未提升權限時，只有 SYSTEM 能讀取的資料夾會被列為無法讀取。
-3. 選擇一個磁碟。第一次進入清理階段時，Pare 會請您選擇 AI 服務供應商。預設是 DeepSeek，走 `openai-responses` 協定、模型 `deepseek-flash`，協定也可以切換成 Chat Completions 或 Anthropic Messages；Qwen、Kimi、Zhipu、OpenAI 都已預設。本機或區域網路裡的 Ollama、LM Studio、vLLM、llama.cpp 不需要 API 金鑰。
-4. 開始深入調查，檢視各項發現，為每一項選擇處理選項，然後確認。
+1. 下載 [Pare-0.4.1-win-x64.zip](https://github.com/DRAG0NM/Pare/releases/download/v0.4.1/Pare-0.4.1-win-x64.zip)（單獨的 `pare-desktop.exe` 與 SHA-256 檢查碼見[發行頁面](https://github.com/DRAG0NM/Pare/releases/tag/v0.4.1)），解壓縮到任意目錄即可使用，無需安裝：
 
-**介面語言。** 介面提供簡體中文、繁體中文、英文、日文、法文與德文六種語言，可在「設定」中切換。AI 也會以所選語言撰寫調查發現。
+```powershell
+Expand-Archive .\Pare-0.4.1-win-x64.zip -DestinationPath .\Pare
+# 對照發行頁面的檢查碼驗證 SHA-256 後，以系統管理員身分執行 pare-desktop.exe
+Get-FileHash .\Pare-0.4.1-win-x64.zip -Algorithm SHA256
+```
 
-**系統需求。** Windows 11 x64（已測試）。已安裝 [WebView2 執行階段](https://developer.microsoft.com/microsoft-edge/webview2/)的 Windows 10 應可執行，但尚未測試。執行檔目前尚未進行程式碼簽署，因此第一次啟動時，SmartScreen 可能會要求您確認。
+2. 按右鍵選擇**以系統管理員身分執行**，才能看到完整掃描結果；非系統管理員模式下，只有 SYSTEM 能讀取的資料夾會單獨列為無法讀取。
+3. 在 **Windows 11 x64** 上選擇目標磁碟，首次進入「清理」時設定 AI 服務供應商，開始深入調查並逐項確認。
 
-**費用與時間。** 在開發用電腦上，一次標準深度的執行約需兩分鐘，並消耗 130 萬至 150 萬個 token。透過 DeepSeek 的提示快取，五次執行總共花費 ¥0.73，平均每次約 ¥0.15。較深的層級需要更長時間。執行時上方會顯示第幾輪、目前第幾步、已用時間與 token；「繼續深挖」的步數、token 與耗時都累計計算。連線瞬間中斷或介面回傳 429/5xx 時會短暫退避後自動重試，不會直接中斷整輪。
+命令列核心（`pare.exe`）也可直接用於指令碼或終端機排查：
+
+```powershell
+.\pare.exe scan --root 'D:\Workspace' --json '.\scan.json'
+.\pare.exe plan --scan '.\scan.json' --json '.\plan.json'
+```
+
+## 設定說明
+
+- **AI 服務供應商與介面協定。** 支援三種介面協定——**OpenAI Responses**（`openai-responses`）、**Chat Completions** 和 **Anthropic Messages**；預設 DeepSeek（預設走 Responses 協定的 `deepseek-flash`）、Qwen、Kimi、Zhipu 與 OpenAI。連接本機或區域網路內的 **Ollama**、**LM Studio**、**vLLM**、**llama.cpp** 時不需要填 API Key。
+- **API Key 儲存。** 金鑰以 Windows DPAPI 加密儲存在 `%APPDATA%\Pare\advisor.json`，只有你的 Windows 帳戶可以解密。
+- **調查深度與重試。** 每次深入調查可選 60、100、150 步；「繼續深挖」會沿用先前的調查範圍並累計總量。連線中斷或 `429`/`5xx` 回應會自動退避重試。
+- **介面與報告語言。** 可在**設定**中切換英文、簡體中文、繁體中文、日文、法文與德文；AI 會以所選語言撰寫調查發現。
+- **CLI 選項。** `pare plan` 支援 `--ttl`（預設 `24h`），`pare apply` 支援 `--quarantine`，可覆寫目標磁碟區上的預設 `\.pare-quarantine` 目錄。
+
+**實測參考。** 在開發機上，一次標準深度的執行約需兩分鐘，消耗 130 萬至 150 萬個 token。配合 DeepSeek 的提示快取，五次執行總共花費 ¥0.73（每次約 ¥0.15）。
 
 ## 運作方式
 
@@ -85,18 +102,12 @@
 
 ## 隱私與安全
 
-- **哪些資料會離開您的電腦。** 目錄結構、檔案名稱，以及模型選擇讀取的檔案內容，會傳送給您設定的服務供應商。讀取類似憑證的檔案（SSH 金鑰、`.env`、瀏覽器登入資料、憑證、認證存放區）每次都需要您的同意。
-- **模型能做什麼。** 它的工具都是唯讀的。它負責提出建議，Pare 負責驗證，由您決定。被掃描檔案中的文字一律視為資料，絕不當作指令。
-- **金鑰存放在哪裡。** API 金鑰以 Windows DPAPI 加密，存放於 `%APPDATA%\Pare\advisor.json`，只有您的 Windows 帳戶能解密。
+- **哪些資料會離開你的電腦。** 目錄結構、檔案名稱，以及模型選擇讀取的檔案內容，會傳送給你設定的服務供應商。讀取類似憑證的檔案（SSH 金鑰、`.env`、瀏覽器登入資料、憑證、認證存放區）每次都需要你的同意。
+- **模型能做什麼。** 它的工具都是唯讀的。它負責提出建議，Pare 負責驗證，由你決定。被掃描檔案中的文字一律視為資料，絕不當作指令。
+- **金鑰存放在哪裡。** API 金鑰以 Windows DPAPI 加密，存放於 `%APPDATA%\Pare\advisor.json`，只有你的 Windows 帳戶能解密。
 - **哪些位置絕不會動。** 磁碟區根目錄、`Windows`（其暫存、更新下載與傾印資料夾除外）、`System Volume Information`、資源回收筒、`Recovery`、使用者設定檔與 `AppData` 的根目錄、分頁檔與休眠檔、`ProgramData\Microsoft` 以及 `Program Files\WindowsApps`，無論模型提出什麼建議，執行器本身都會拒絕處理。
 
-## 已知限制
-
-- 每次執行的發現並不完全相同。WinSxS 元件存放區或重複的驅動程式套件這類大型項目，並非每次都會回報；後續執行通常能涵蓋更多。
-- 本機模型的上下文視窗通常小得多。Pare 會為這類服務縮短工具輸出、更早壓縮上下文，因此找到的問題通常比雲端模型少。
-- 模型對於應用程式是否仍需要某個檔案的判斷，並非始終一致。標示為「需謹慎」（需小心）的項目值得多看一眼，而隔離區能讓它們保持可還原。
-- Pare 無法復原範本與指令。請仔細閱讀確認內容。
-- 目錄列舉無法看到 NTFS 中繼資料（`$MFT` 等）或保留的儲存空間，因此整個磁碟區的掃描所列出的容量會少於已使用的空間。WizTree 這類讀取 MFT 的工具可以顯示這些項目。
+更多掃描邊界、模型上下文限制與平台相容細節見 [docs/known-limitations.md](docs/known-limitations.md)，漏洞回報與安全保證見 [SECURITY.md](SECURITY.md)。
 
 ## 從原始碼建置
 
@@ -113,3 +124,7 @@ go build -tags desktop,production -ldflags "-w -s -H windowsgui" -o pare-desktop
 ## 授權
 
 Pare 以 [MIT 授權](LICENSE)發布。編譯進執行檔的所有元件的授權，彙整於 [desktop/THIRD_PARTY_LICENSES.txt](desktop/THIRD_PARTY_LICENSES.txt)；核心的相依套件聲明位於 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+## DRAG0NM 的其他專案
+
+- [Pare-DSH](https://github.com/DRAG0NM/Pare-DSH) —— DeepSeek Harness 外掛，將 Pare 的唯讀磁碟調查工具與需逐次核准的可還原隔離清理接入 DSH。

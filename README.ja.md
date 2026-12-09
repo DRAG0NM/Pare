@@ -17,11 +17,11 @@
 <p align="center">
   <a href="https://github.com/DRAG0NM/Pare/releases/download/v0.4.1/Pare-0.4.1-win-x64.zip"><img alt="Windows 版をダウンロード" src="https://img.shields.io/badge/Windows%20%E7%89%88%E3%82%92%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89-v0.4.1%20%E3%83%97%E3%83%AC%E3%83%93%E3%83%A5%E3%83%BC-d71920?style=for-the-badge&labelColor=0c0c0c&logo=windows&logoColor=white"></a>
 </p>
-<p align="center"><sub>ポータブル zip · 5 MB · インストーラー不要 · <a href="https://github.com/DRAG0NM/Pare/releases/tag/v0.4.1">リリースノートとチェックサム</a></sub></p>
+<p align="center"><sub>ポータブル zip · 9.5 MB · インストーラー不要 · <a href="https://github.com/DRAG0NM/Pare/releases/tag/v0.4.1">リリースノートとチェックサム</a></sub></p>
 
-市販のクリーナーが消すのは、どの PC にもあるキャッシュです。実際に消えていく容量は、たいてい 1 台の PC に固有のものです。同じ 300 MB のインストーラーを何度もダウンロードし続けるアップデーター、増える一方で縮まない WSL のディスク、誤ったセクションに書かれて黙って無視されている設定、この PC では決して動かないプラットフォーム向けのネイティブバイナリなどです。
+# Pare
 
-**Pare は、そうした無駄の調査に AI の調査員を送り込みます。** スキャン結果を読み、必要なファイルを開き、インストール済みのプログラムやシステムの状態と照合して、それぞれの問題を説明します。何であるか、なぜ起きたか、再発するか、どう対処できるかです。具体的な項目やコマンドを確認して承認するまで、ディスクには何も変更を加えません。ファイルのクリーンアップは、元に戻せる隔離フォルダーへ移動されます。
+市販のクリーナーが消すのは、どの PC にもあるキャッシュです。実際に消えていく容量は、たいてい 1 台の PC に固有のものです。同じ 300 MB のインストーラーを何度もダウンロードし続けるアップデーター、増える一方で縮まない WSL のディスク、誤ったセクションに書かれて黙って無視されている設定、この PC では決して動かないプラットフォーム向けのネイティブバイナリなどです。Pare は Windows 向けの AI ディスク調査員で、スキャン結果を読み、インストール済みのプログラムやシステムの状態と照合し、ファイルを元に戻せる隔離領域へ移す前に、すべての項目やコマンドをあなたに確認させます。
 
 <p align="center">
   <img src="docs/images/ja/demo.gif" alt="スキャン、AI による調査、確認、クリーンアップの概要" width="100%">
@@ -53,16 +53,33 @@
 
 ## はじめに
 
-1. [Pare-0.4.1-win-x64.zip](https://github.com/DRAG0NM/Pare/releases/download/v0.4.1/Pare-0.4.1-win-x64.zip) をダウンロードし、好きな場所に展開します。ポータブル版なので、インストールは不要です。`pare-desktop.exe` 単体と SHA-256 チェックサムは[リリースページ](https://github.com/DRAG0NM/Pare/releases/tag/v0.4.1)にあります。
-2. 完全なスキャンを行うには、右クリックして**管理者として実行**を選びます。昇格しない場合、SYSTEM だけが読み取れるフォルダーは読み取り不可として表示されます。
-3. ドライブを選びます。クリーンアップの段階を初めて開くと、Pare は AI プロバイダーを尋ねます。既定は DeepSeek で、`openai-responses` プロトコルと `deepseek-flash` が選ばれ、プロトコルは Chat Completions や Anthropic Messages にも切り替えられます。Qwen、Kimi、Zhipu、OpenAI もプリセット済みです。ローカルの Ollama、LM Studio、vLLM、llama.cpp は API キー不要です。
-4. 詳細調査を開始し、発見を確認して、それぞれに対する選択肢を選び、確定します。
+1. [Pare-0.4.1-win-x64.zip](https://github.com/DRAG0NM/Pare/releases/download/v0.4.1/Pare-0.4.1-win-x64.zip) をダウンロードし（単体の `pare-desktop.exe` と SHA-256 チェックサムは[リリースページ](https://github.com/DRAG0NM/Pare/releases/tag/v0.4.1)にあります）、好きな場所に展開します。インストールは不要です：
 
-**表示言語。** インターフェースは、簡体字中国語、繁体字中国語、英語、日本語、フランス語、ドイツ語の 6 言語で利用でき、設定で切り替えられます。AI も、選択した言語で調査結果を書きます。
+```powershell
+Expand-Archive .\Pare-0.4.1-win-x64.zip -DestinationPath .\Pare
+# リリースページのチェックサムで SHA-256 を確認してから、pare-desktop.exe を管理者として実行します
+Get-FileHash .\Pare-0.4.1-win-x64.zip -Algorithm SHA256
+```
 
-**動作環境。** Windows 11 x64（動作確認済み）。[WebView2 ランタイム](https://developer.microsoft.com/microsoft-edge/webview2/)を入れた Windows 10 でも動作するはずですが、未検証です。実行ファイルはまだコード署名されていないため、初回起動時に SmartScreen が確認を求めることがあります。
+2. 完全なスキャンを行うには、右クリックして**管理者として実行**を選びます。昇格しない場合、SYSTEM だけが読み取れるフォルダーは読み取り不可として別に表示されます。
+3. **Windows 11 x64** でドライブを選び、クリーンアップの段階に初めて入るときに AI プロバイダーを設定し、詳細調査を開始して、各発見を確認します。
 
-**費用と所要時間。** 開発用マシンでの標準の深さの実行は、約 2 分で、130 万〜150 万トークンを消費しました。DeepSeek のプロンプトキャッシュにより、5 回の実行で合計 ¥0.73、1 回あたり約 ¥0.15 でした。より深いレベルでは時間がかかります。実行中は上部に何回目・現在のステップ・経過時間・トークンが表示され、「続けて深掘り」ではステップ・トークン・時間が累計されます。通信が途切れたり 429/5xx が返ったりした場合は、少し待って自動で再試行し、実行全体を中断しません。
+スクリプトやヘッドレスでの作業には、コマンドラインコア（`pare.exe`）をターミナルから直接実行できます：
+
+```powershell
+.\pare.exe scan --root 'D:\Workspace' --json '.\scan.json'
+.\pare.exe plan --scan '.\scan.json' --json '.\plan.json'
+```
+
+## 設定
+
+- **AI プロバイダーとプロトコル。** 3 つのプロトコル——**OpenAI Responses**（`openai-responses`）、**Chat Completions**、**Anthropic Messages**——に対応し、DeepSeek（既定では Responses 経由の `deepseek-flash`）、Qwen、Kimi、Zhipu、OpenAI をプリセットしています。**Ollama**、**LM Studio**、**vLLM**、**llama.cpp** をローカルまたは LAN で動かす場合、API キーは不要です。
+- **API キーの保存。** キーは Windows DPAPI で暗号化して `%APPDATA%\Pare\advisor.json` に保存され、あなたの Windows アカウントだけが復号できます。
+- **調査の深さと再試行。** 詳細調査は 1 回あたり 60、100、150 ステップから選べます。「続けて深掘り」は前回までの調査範囲を引き継ぎ、合計を累計します。ストリームの切断や `429`/`5xx` 応答は自動でバックオフして再試行します。
+- **インターフェースとレポートの言語。** **設定**で英語、簡体字中国語、繁体字中国語、日本語、フランス語、ドイツ語を切り替えられます。AI も選択した言語で発見を書きます。
+- **CLI オプション。** `pare plan` は `--ttl`（既定 `24h`）を受け付け、`pare apply` は `--quarantine` で対象ボリュームの既定 `\.pare-quarantine` ディレクトリを上書きできます。
+
+**ベンチマーク。** 開発機では、標準の深さの実行に約 2 分、130 万〜150 万トークンを要しました。DeepSeek のプロンプトキャッシュにより、5 回の実行で合計 ¥0.73（1 回あたり約 ¥0.15）でした。
 
 ## 仕組み
 
@@ -90,13 +107,7 @@
 - **キーの保管場所。** API キーは Windows DPAPI で暗号化して `%APPDATA%\Pare\advisor.json` に保存され、あなたの Windows アカウントだけが復号できます。
 - **決して触れない場所。** ボリュームのルート、`Windows`（その一時フォルダー、更新ダウンロード、ダンプのフォルダーを除く）、`System Volume Information`、ごみ箱、`Recovery`、プロファイルと `AppData` のルート、ページファイルと休止状態ファイル、`ProgramData\Microsoft`、`Program Files\WindowsApps` は、モデルが何を提案しても、実行側が拒否します。
 
-## 既知の制限
-
-- 発見の内容は実行のたびに異なります。WinSxS のコンポーネントストアや重複したドライバーパッケージのような大きな項目は、毎回報告されるとは限りません。続けて実行すると、通常はより多くをカバーできます。
-- ローカルモデルはコンテキストウィンドウがずっと小さいものです。Pare はそのようなサーバーではツール出力を短くし、早めに圧縮するため、クラウドモデルより発見が少なくなることがあります。
-- アプリケーションがそのファイルをまだ必要としているかどうかについてのモデルの判断は、常に一貫しているわけではありません。「需谨慎」（要注意）と表示された項目は、よく確認する価値があります。隔離機能により、それらは復元可能な状態に保たれます。
-- テンプレートとコマンドは、Pare では元に戻せません。確認画面をよくお読みください。
-- ディレクトリの列挙では、NTFS のメタデータ（`$MFT` など）や予約済み記憶域が見えないため、ボリューム全体のスキャンで表示される容量は、使用中の容量より少なくなります。WizTree のように MFT を読むツールでは、これらのエントリも表示できます。
+スキャンの対象範囲、モデルのコンテキストに関する注意、プラットフォーム互換性の詳細は [docs/known-limitations.md](docs/known-limitations.md)、脆弱性の報告とセキュリティ保証は [SECURITY.md](SECURITY.md) を参照してください。
 
 ## ソースからのビルド
 
@@ -113,3 +124,7 @@ Wails CLI は不要です。Wails v2 は Go のライブラリとして使って
 ## ライセンス
 
 Pare は [MIT ライセンス](LICENSE)で公開されています。実行ファイルにコンパイルされているすべてのもののライセンスは [desktop/THIRD_PARTY_LICENSES.txt](desktop/THIRD_PARTY_LICENSES.txt) にまとめてあり、コアの依存関係に関する告知は [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) にあります。
+
+## DRAG0NM の他のプロジェクト
+
+- [Pare-DSH](https://github.com/DRAG0NM/Pare-DSH) —— Pare の読み取り専用ディスク調査ツールと、承認を挟む元に戻せる隔離クリーンアップを DSH に組み込む DeepSeek Harness プラグイン。
