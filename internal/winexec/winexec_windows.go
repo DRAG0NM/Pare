@@ -7,6 +7,7 @@ package winexec
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -25,12 +26,12 @@ const createNoWindow = 0x08000000
 // stderr are decoded separately: wsl.exe writes its own messages as UTF-16 while the
 // Linux command inside writes UTF-8, and mixing them garbles both.
 func Run(ctx context.Context, argv []string) (string, error) {
-	command := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	command := exec.Command(argv[0], argv[1:]...)
 	command.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
 	command.Env = append(os.Environ(), "WSL_UTF8=1")
 	var stdout, stderr bytes.Buffer
 	command.Stdout, command.Stderr = &stdout, &stderr
-	err := command.Run()
+	err := runWithJob(ctx, command)
 	text := strings.TrimSpace(Decode(stdout.Bytes()))
 	if extra := strings.TrimSpace(Decode(stderr.Bytes())); extra != "" {
 		text = strings.TrimSpace(text + "\n" + extra)
@@ -103,7 +104,7 @@ func oemText(data []byte) string {
 // rights unless the user explicitly allowed admin for this command; it refuses to run
 // rather than fall back to the elevated token.
 func RunShell(ctx context.Context, line string, admin bool) (string, error) {
-	command := exec.CommandContext(ctx, "cmd.exe")
+	command := exec.Command("cmd.exe")
 	command.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow, CmdLine: `cmd.exe /d /s /c "` + line + `"`}
 	if elevated() && !admin {
 		token, err := normalUserToken()
@@ -116,10 +117,70 @@ func RunShell(ctx context.Context, line string, admin bool) (string, error) {
 	command.Env = append(os.Environ(), "WSL_UTF8=1")
 	var stdout, stderr bytes.Buffer
 	command.Stdout, command.Stderr = &stdout, &stderr
-	err := command.Run()
+	err := runWithJob(ctx, command)
 	text := strings.TrimSpace(Decode(stdout.Bytes()) + "\n" + Decode(stderr.Bytes()))
 	if ctx.Err() != nil {
 		return text, fmt.Errorf("超时或被取消")
 	}
 	return text, err
+}
+
+func runWithJob(ctx context.Context, command *exec.Cmd) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	job, jobErr := windows.CreateJobObject(nil, nil)
+	if jobErr == nil {
+		limits := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
+		limits.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+		if _, err := windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits))); err != nil {
+			windows.CloseHandle(job)
+			job = 0
+		}
+	}
+	if job != 0 {
+		defer windows.CloseHandle(job)
+	}
+	if err := command.Start(); err != nil {
+		return err
+	}
+	assigned := false
+	if job != 0 {
+		// Start's handle remains valid even when a short command has already exited.
+		var assignErr error
+		var exited bool
+		err := command.Process.WithHandle(func(handle uintptr) {
+			process := windows.Handle(handle)
+			assignErr = windows.AssignProcessToJobObject(job, process)
+			if assignErr != nil {
+				state, waitErr := windows.WaitForSingleObject(process, 0)
+				exited = waitErr == nil && state == windows.WAIT_OBJECT_0
+			}
+		})
+		if err != nil {
+			assignErr = err
+		}
+		if exited {
+			return command.Wait()
+		}
+		if assignErr != nil && !errors.Is(assignErr, windows.ERROR_ACCESS_DENIED) {
+			_ = command.Process.Kill()
+			_ = command.Wait()
+			return fmt.Errorf("assign process to job: %w", assignErr)
+		}
+		assigned = assignErr == nil
+	}
+	done := make(chan error, 1)
+	go func() { done <- command.Wait() }()
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		if assigned {
+			_ = windows.TerminateJobObject(job, 1)
+		} else {
+			_ = command.Process.Kill()
+		}
+		return <-done
+	}
 }

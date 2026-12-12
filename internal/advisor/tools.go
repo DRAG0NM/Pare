@@ -33,6 +33,11 @@ type Environment struct {
 
 const mib = 1 << 20
 
+// PrepareIndex builds the path index before an Environment is copied for tool calls.
+func (e *Environment) PrepareIndex() {
+	e.nodes()
+}
+
 func (e *Environment) nodes() []model.Node {
 	if e.sorted == nil {
 		e.sorted = e.Report.Nodes
@@ -459,14 +464,21 @@ func (e *Environment) breakdown(_ context.Context, raw json.RawMessage) (string,
 
 var errDenied = errors.New("用户没有同意读取这个敏感文件的内容（可以只根据文件名和大小判断）")
 
-func (e *Environment) allowContent(ctx context.Context, path, reason string) error {
-	if !IsSensitive(path) {
-		return nil
+func readContent(ctx context.Context, e *Environment, path string, n int, reason string) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
-	if e.Consent != nil && e.Consent(ctx, path, reason) {
-		return nil
+	if isADSPath(path) {
+		return nil, errors.New("alternate data streams are not readable")
 	}
-	return errDenied
+	if e.Root != "" && !withinRoot(path, e.Root) {
+		return nil, errors.New("path is outside the scanned root")
+	}
+	sensitive := IsSensitive(path)
+	if sensitive && (e.Consent == nil || !e.Consent(ctx, path, reason)) {
+		return nil, errDenied
+	}
+	return readResolvedContent(ctx, e, path, n, reason, sensitive)
 }
 
 func (e *Environment) fileHead(ctx context.Context, raw json.RawMessage) (string, error) {
@@ -480,10 +492,7 @@ func (e *Environment) fileHead(ctx context.Context, raw json.RawMessage) (string
 	if args.Bytes <= 0 || args.Bytes > 4096 {
 		args.Bytes = 512
 	}
-	if err := e.allowContent(ctx, args.Path, "读取文件开头以辨认类型"); err != nil {
-		return "", err
-	}
-	data, err := readHead(args.Path, args.Bytes)
+	data, err := readContent(ctx, e, args.Path, args.Bytes, "读取文件开头以辨认类型")
 	if err != nil {
 		return "", err
 	}
@@ -510,20 +519,6 @@ func printable(data []byte, minLen int) []string {
 	return result
 }
 
-func readHead(path string, n int) ([]byte, error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	buffer := make([]byte, n)
-	read, err := file.Read(buffer)
-	if err != nil && read == 0 {
-		return nil, err
-	}
-	return buffer[:read], nil
-}
-
 func (e *Environment) readText(ctx context.Context, raw json.RawMessage) (string, error) {
 	args, err := decode[struct {
 		Path  string `json:"path"`
@@ -535,10 +530,7 @@ func (e *Environment) readText(ctx context.Context, raw json.RawMessage) (string
 	if args.MaxKB <= 0 || args.MaxKB > 64 {
 		args.MaxKB = 8
 	}
-	if err := e.allowContent(ctx, args.Path, "读取文本内容"); err != nil {
-		return "", err
-	}
-	data, err := readHead(args.Path, args.MaxKB*1024)
+	data, err := readContent(ctx, e, args.Path, args.MaxKB*1024, "读取文本内容")
 	if err != nil {
 		return "", err
 	}

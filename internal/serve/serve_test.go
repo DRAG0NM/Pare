@@ -7,11 +7,15 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/DRAG0NM/Pare/internal/executor"
+	"github.com/DRAG0NM/Pare/internal/model"
 )
 
 func call(t *testing.T, s *Server, method string, params any) any {
@@ -105,6 +109,45 @@ func TestServeCleanupCycle(t *testing.T) {
 	}
 }
 
+func TestUndoAndPurgeRefuseNestedAndRedirectedManifests(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	s := New(Options{QuarantineRoots: func() []string { return []string{root} }})
+	batch := filepath.Join(root, "batch")
+	deep := filepath.Join(batch, "files", "nested")
+	link := filepath.Join(root, "junction")
+	if err := os.MkdirAll(deep, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("cmd.exe", "/d", "/c", "mklink", "/J", link, outside).CombinedOutput(); err != nil {
+		t.Fatalf("junction: %v, %s", err, out)
+	}
+	record := mustJSON(model.Execution{Schema: model.ExecutionSchema})
+	for _, dir := range []string{batch, deep, outside} {
+		if err := os.WriteFile(filepath.Join(dir, executor.ManifestName), record, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.checkManifest(filepath.Join(batch, executor.ManifestName)); err != nil {
+		t.Fatalf("valid manifest rejected: %v", err)
+	}
+	for _, path := range []string{
+		filepath.Join(deep, executor.ManifestName), filepath.Join(link, executor.ManifestName),
+		batch + `\..\batch\manifest.json`, filepath.Join(batch, executor.ManifestName) + ":stream",
+	} {
+		for _, method := range []string{"undo", "purge"} {
+			if _, err := s.handle(context.Background(), method, mustJSON(map[string]string{"manifest": path})); err == nil {
+				t.Errorf("%s accepted %q", method, path)
+			}
+		}
+	}
+	for _, dir := range []string{batch, deep, outside} {
+		if data, err := os.ReadFile(filepath.Join(dir, executor.ManifestName)); err != nil || !bytes.Equal(data, record) {
+			t.Errorf("manifest in %q disturbed: %q, %v", dir, data, err)
+		}
+	}
+}
+
 func TestPrepareValidatesTemplates(t *testing.T) {
 	s := New(Options{SkipSystemChecks: true})
 	preview := call(t, s, "prepare", PrepareParams{Actions: []ActionRequest{{Template: "wsl_journal_limit", Params: map[string]string{"distro": "Ubuntu", "size": "200M; reboot"}}}}).(Preview)
@@ -114,6 +157,73 @@ func TestPrepareValidatesTemplates(t *testing.T) {
 	good := call(t, s, "prepare", PrepareParams{Actions: []ActionRequest{{Template: "npm_cache_clean"}}}).(Preview)
 	if !good.Runnable || len(good.Actions[0].Steps) == 0 {
 		t.Fatalf("valid template rejected: %+v", good)
+	}
+}
+
+func TestPrepareRetainsOnlyFreshLatestEntries(t *testing.T) {
+	now := time.Now()
+	s := New(Options{SkipSystemChecks: true, Now: func() time.Time { return now }})
+	for i := 0; i < 70; i++ {
+		if _, err := s.prepare(context.Background(), PrepareParams{Actions: []ActionRequest{{Template: "npm_cache_clean"}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.mu.Lock()
+	if len(s.prepared) != 64 {
+		s.mu.Unlock()
+		t.Fatalf("prepared size = %d, want 64", len(s.prepared))
+	}
+	s.mu.Unlock()
+	now = now.Add(planTTL + time.Nanosecond)
+	if _, err := s.prepare(context.Background(), PrepareParams{Actions: []ActionRequest{{Template: "npm_cache_clean"}}}); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	if len(s.prepared) != 1 {
+		s.mu.Unlock()
+		t.Fatalf("expired prepared entries retained: %d", len(s.prepared))
+	}
+	s.mu.Unlock()
+}
+
+func TestPrepareConcurrentCapacityAndExpiryBoundary(t *testing.T) {
+	now := time.Now()
+	s := New(Options{SkipSystemChecks: true, Now: func() time.Time { return now }})
+	var wg sync.WaitGroup
+	errs := make(chan error, 100)
+	for i := 0; i < 100; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := s.prepare(context.Background(), PrepareParams{Actions: []ActionRequest{{Template: "npm_cache_clean"}}})
+			if err != nil {
+				errs <- err
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+	now = now.Add(planTTL)
+	s.mu.Lock()
+	if len(s.prepared) != 64 {
+		s.mu.Unlock()
+		t.Fatalf("concurrent prepared size = %d, want 64", len(s.prepared))
+	}
+	s.prepared["exact-expiry"] = &prepared{digest: "exact-digest", expires: now}
+	s.mu.Unlock()
+	if _, err := s.execute(context.Background(), "exact-expiry", "exact-digest"); err == nil || !strings.Contains(err.Error(), "expired") {
+		t.Fatalf("exact-expiry entry result = %v", err)
+	}
+	if _, err := s.prepare(context.Background(), PrepareParams{Actions: []ActionRequest{{Template: "npm_cache_clean"}}}); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.prepared) != 1 {
+		t.Fatalf("exact-expiry entries retained: %d", len(s.prepared))
 	}
 }
 

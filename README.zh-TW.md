@@ -8,7 +8,7 @@
 
 <p align="center">
   <img alt="平台" src="https://img.shields.io/badge/platform-Windows%2011-0c0c0c?style=flat-square&labelColor=1b1b1b">
-  <img alt="版本" src="https://img.shields.io/badge/version-0.4.1--beta-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="版本" src="https://img.shields.io/badge/version-0.4.1--preview-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="授權" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="Go" src="https://img.shields.io/badge/Go-core-0c0c0c?style=flat-square&labelColor=1b1b1b&logo=go&logoColor=white">
   <img alt="Svelte" src="https://img.shields.io/badge/Svelte-UI-0c0c0c?style=flat-square&labelColor=1b1b1b&logo=svelte&logoColor=white">
@@ -94,7 +94,7 @@ Get-FileHash .\Pare-0.4.1-win-x64.zip -Algorithm SHA256
 | **掃描** | 以平行方式列舉磁碟機或資料夾，並建立包含大小、檔案 ID 與時間戳記的索引。重新分析點只會列出，不會跟隨進入。 |
 | **深入調查** | 模型從總覽與本機計算出的異常線索（超大檔案、虛擬磁碟、大小相同的檔案群集、並存的多個版本、多平台二進位檔）開始，再用工具逐步縮小範圍，一旦證據足夠就回報發現。提供三種深度（60/100/150 步）；「繼續深挖」會沿用上一輪已檢查過的位置，只尋找尚未回報的問題，步數、token 與耗時以累計顯示。 |
 | **確認** | 針對每個選擇的選項，顯示將要移動的檔案或將要執行的指令、警告，以及是否需要系統管理員權限。不在支援範本內的指令，必須勾選已讀過才能執行。 |
-| **執行** | 先執行隔離。支援的範本會以驗證過的引數陣列執行，不會經過 shell。 |
+| **執行** | 先執行隔離。動作範本僅限白名單固定範本，所有使用者輸入參數均經正規表示式或白名單嚴格驗證（範本不接受自由輸入的 shell 指令）；多數直接呼叫目標程式，僅個別範本呼叫受控子命令（如透過 `sh -c` 寫入 journald 設定，或透過 `cmd.exe /d /c` 清理套件管理員快取）。 |
 | **摘要** | 清理前後的可用空間、已隔離的位元組數（附清空按鈕）、各選項的結果，以及預防步驟。 |
 | **隔離區** | 列出本機磁碟機上的每個批次，還原時不會覆蓋之後佔用原路徑的任何內容。底部是過往清理的簡單歷史記錄。 |
 
@@ -119,7 +119,7 @@ go build -tags desktop,production -ldflags "-w -s -H windowsgui" -o pare-desktop
 
 不需要 Wails CLI；Wails v2 僅作為 Go 程式庫使用。`pnpm --dir desktop/frontend dev` 會在瀏覽器中以內建的示範資料提供介面，方便調整版面。執行檔的圖示與版本資源由 [go-winres](https://github.com/tc-hib/go-winres) 依據 `desktop/winres` 產生。
 
-命令列核心（`pare scan`、`plan`、`apply`、`undo`）的說明請見 [docs/cli.zh-CN.md](docs/cli.zh-CN.md)（簡體中文）。設計說明與分階段路線圖位於 [docs/design.md](docs/design.md) 與 [docs/development-plan.md](docs/development-plan.md)（皆以中文撰寫）。
+命令列核心（`pare scan`、`plan`、`apply`、`undo`、`serve`）的說明請見 [docs/cli.zh-CN.md](docs/cli.zh-CN.md)（簡體中文）。設計說明與分階段路線圖位於 [docs/design.md](docs/design.md) 與 [docs/development-plan.md](docs/development-plan.md)（皆以中文撰寫）。
 
 ## 授權
 

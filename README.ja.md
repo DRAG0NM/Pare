@@ -8,7 +8,7 @@
 
 <p align="center">
   <img alt="プラットフォーム" src="https://img.shields.io/badge/platform-Windows%2011-0c0c0c?style=flat-square&labelColor=1b1b1b">
-  <img alt="バージョン" src="https://img.shields.io/badge/version-0.4.1--beta-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="バージョン" src="https://img.shields.io/badge/version-0.4.1--preview-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="ライセンス" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="Go" src="https://img.shields.io/badge/Go-core-0c0c0c?style=flat-square&labelColor=1b1b1b&logo=go&logoColor=white">
   <img alt="Svelte" src="https://img.shields.io/badge/Svelte-UI-0c0c0c?style=flat-square&labelColor=1b1b1b&logo=svelte&logoColor=white">
@@ -94,7 +94,7 @@ Get-FileHash .\Pare-0.4.1-win-x64.zip -Algorithm SHA256
 | **スキャン** | ドライブまたはフォルダーを並列に列挙し、サイズ、ファイル ID、タイムスタンプのインデックスを作成します。リパースポイントは一覧に載せるだけで、たどりません。 |
 | **詳細調査** | モデルは、概要とローカルで算出した異常のヒント（巨大なファイル、仮想ディスク、同じサイズのファイル群、並存する複数バージョン、マルチプラットフォームのバイナリ）から始め、ツールで絞り込み、証拠がそろった時点で発見を報告します。深さは 3 段階（60/100/150 ステップ）。「続けて深掘り」は前回すでに確認した場所を引き継ぎ、まだ報告していない問題だけを探し、ステップ・トークン・時間は累計で表示します。 |
 | **確認** | 選んだ各選択肢について、移動されるファイルや実行されるコマンド、警告、管理者権限が必要かどうかを表示します。サポート対象のテンプレート以外のコマンドは、内容を読んだことにチェックを入れる必要があります。 |
-| **実行** | 隔離が先に実行されます。サポート対象のテンプレートは、検証済みの引数配列として実行され、シェルは経由しません。 |
+| **実行** | 隔離が先に実行されます。アクションテンプレートは固定テンプレートの許可リストに限られ、すべてのユーザー入力パラメータは正規表現または許可リストで厳密に検証されます（テンプレートは自由入力のシェルコマンドを受け付けません）。大半は対象のバイナリを直接呼び出し、一部のテンプレートだけが制御されたサブコマンドを呼び出します（`sh -c` で journald 設定を書き込む、`cmd.exe /d /c` でパッケージマネージャーのキャッシュを消去するなど）。 |
 | **概要** | クリーンアップ前後の空き容量、隔離中のバイト数（完全削除ボタン付き）、選択肢ごとの結果、再発防止の手順。 |
 | **隔離フォルダー** | ローカルドライブ上のすべてのバッチ。復元時は、その後に元のパスを使い始めたものを上書きしません。下部には、過去のクリーンアップのシンプルな履歴があります。 |
 
@@ -119,7 +119,7 @@ go build -tags desktop,production -ldflags "-w -s -H windowsgui" -o pare-desktop
 
 Wails CLI は不要です。Wails v2 は Go のライブラリとして使っています。`pnpm --dir desktop/frontend dev` を実行すると、レイアウト作業用に、内蔵のデモデータを使ったインターフェースをブラウザーで表示できます。実行ファイルのアイコンとバージョンリソースは、[go-winres](https://github.com/tc-hib/go-winres) で `desktop/winres` から生成されます。
 
-コマンドラインのコア（`pare scan`、`plan`、`apply`、`undo`）は [docs/cli.md](docs/cli.md) で説明しています。設計ノートと段階的なロードマップは [docs/design.md](docs/design.md) と [docs/development-plan.md](docs/development-plan.md) にあります（どちらも中国語で書かれています）。
+コマンドラインのコア（`pare scan`、`plan`、`apply`、`undo`、`serve`）は [docs/cli.md](docs/cli.md) で説明しています。設計ノートと段階的なロードマップは [docs/design.md](docs/design.md) と [docs/development-plan.md](docs/development-plan.md) にあります（どちらも中国語で書かれています）。
 
 ## ライセンス
 

@@ -8,7 +8,7 @@
 
 <p align="center">
   <img alt="平台" src="https://img.shields.io/badge/platform-Windows%2011-0c0c0c?style=flat-square&labelColor=1b1b1b">
-  <img alt="版本" src="https://img.shields.io/badge/version-0.4.1--beta-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="版本" src="https://img.shields.io/badge/version-0.4.1--preview-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="许可证" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="Go" src="https://img.shields.io/badge/Go-core-0c0c0c?style=flat-square&labelColor=1b1b1b&logo=go&logoColor=white">
   <img alt="Svelte" src="https://img.shields.io/badge/Svelte-UI-0c0c0c?style=flat-square&labelColor=1b1b1b&logo=svelte&logoColor=white">
@@ -94,7 +94,7 @@ Get-FileHash .\Pare-0.4.1-win-x64.zip -Algorithm SHA256
 | **扫描** | 并行读取磁盘或文件夹，建立大小、文件 ID 和修改时间的索引。重解析点只列出，不跟进。 |
 | **AI 深挖** | 模型先看总览和本地算出的异常线索（超大文件、虚拟磁盘、同尺寸文件扎堆、多版本并存、多平台二进制），再用工具逐步缩小范围，证据够了就报告。有三个深度可选（60/100/150 步）；「继续深挖」会沿用上一轮已经查过的位置，只去找还没报告过的问题，步数、tokens 和用时按累计显示。 |
 | **确认执行** | 对每个选中的方案，列出要移动的文件或要运行的命令、风险提示和是否需要管理员权限。模板以外的命令必须勾选“已读懂”才能执行。 |
-| **执行** | 先执行隔离。受支持的模板以校验过的参数数组运行，不经过 shell。 |
+| **执行** | 先执行隔离。动作模板仅限白名单固定模板，所有用户输入参数均经正则或白名单严格校验（模板不接受自由输入的 shell 命令）；多数直接调用目标程序，仅个别模板调用受控子命令（如通过 `sh -c` 写入 journald 配置，或通过 `cmd.exe /d /c` 清理包管理缓存）。 |
 | **清理统计** | 清理前后的可用空间、隔离中的大小和清空按钮、每个方案的结果，以及防止复发的动作。 |
 | **隔离区** | 列出本地各盘的隔离批次；恢复时不会覆盖原位置上已经出现的新文件。页面底部是一份简单的清理记录。 |
 
@@ -119,7 +119,7 @@ go build -tags desktop,production -ldflags "-w -s -H windowsgui" -o pare-desktop
 
 不需要 Wails CLI，Wails v2 只作为 Go 库使用。`pnpm --dir desktop/frontend dev` 会在浏览器里用内置演示数据打开界面，方便调整布局。程序图标和版本信息由 [go-winres](https://github.com/tc-hib/go-winres) 根据 `desktop/winres` 生成。
 
-命令行核心（`pare scan`、`plan`、`apply`、`undo`）的说明见 [docs/cli.zh-CN.md](docs/cli.zh-CN.md)。设计说明和分阶段计划见 [docs/design.md](docs/design.md) 和 [docs/development-plan.md](docs/development-plan.md)。
+命令行核心（`pare scan`、`plan`、`apply`、`undo`、`serve`）的说明见 [docs/cli.zh-CN.md](docs/cli.zh-CN.md)。设计说明和分阶段计划见 [docs/design.md](docs/design.md) 和 [docs/development-plan.md](docs/development-plan.md)。
 
 ## 许可证
 

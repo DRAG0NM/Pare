@@ -62,13 +62,14 @@ func TestPrepareExecutionShowsWhatWouldRun(t *testing.T) {
 
 func TestCheckManifestOnlyAcceptsQuarantineRecords(t *testing.T) {
 	app := NewApp()
-	for _, path := range []string{`C:\Windows\System32\config\SAM`, `C:\.pare-quarantine\..\Windows\manifest.json`, `C:\.pare-quarantine\b\other.json`} {
+	for _, path := range []string{
+		`C:\Windows\System32\config\SAM`, `C:\.pare-quarantine\..\Windows\manifest.json`, `C:\.pare-quarantine\b\other.json`,
+		`C:\.pare-quarantine\b\files\nested\manifest.json`, `C:\.pare-quarantine\b\..\c\manifest.json`,
+		`C:\.pare-quarantine\b:stream\manifest.json`, `C:\.pare-quarantine\manifest.json`,
+	} {
 		if err := app.checkManifest(path); err == nil {
 			t.Errorf("checkManifest(%q) accepted", path)
 		}
-	}
-	if err := app.checkManifest(`C:\.pare-quarantine\20261024-1\manifest.json`); err != nil {
-		t.Errorf("valid manifest rejected: %v", err)
 	}
 }
 

@@ -61,3 +61,10 @@ func IsSensitive(path string) bool {
 	}
 	return false
 }
+
+// isADSPath rejects Windows alternate data stream syntax while allowing the drive
+// separator in an ordinary volume name.
+func isADSPath(path string) bool {
+	volume := filepath.VolumeName(path)
+	return strings.Contains(strings.TrimPrefix(path, volume), ":")
+}

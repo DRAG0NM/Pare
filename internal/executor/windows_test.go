@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,6 +21,128 @@ import (
 	"github.com/DRAG0NM/Pare/internal/rules"
 	"github.com/DRAG0NM/Pare/internal/scanner"
 )
+
+func makeJunction(t *testing.T, link, target string) {
+	t.Helper()
+	output, err := exec.Command("cmd.exe", "/d", "/c", "mklink", "/J", link, target).CombinedOutput()
+	if err != nil {
+		if strings.Contains(strings.ToLower(string(output)), "privilege") || strings.Contains(strings.ToLower(string(output)), "access is denied") {
+			t.Skipf("OS denied junction creation: %s", strings.TrimSpace(string(output)))
+		}
+		t.Fatalf("mklink /J %s -> %s: %v (%s)", link, target, err, strings.TrimSpace(string(output)))
+	}
+}
+
+func fileIDForTest(t *testing.T, path string) fileInfo {
+	t.Helper()
+	file, err := openLocked(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := file.Info()
+	file.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info
+}
+
+func TestCheckManifestPathRequiresDirectRealBatch(t *testing.T) {
+	root := t.TempDir()
+	roots := []string{root}
+	batch := filepath.Join(root, "batch")
+	manifest := filepath.Join(batch, ManifestName)
+	deep := filepath.Join(batch, "files", "nested", ManifestName)
+	outside := filepath.Join(t.TempDir(), ManifestName)
+	for _, path := range []string{manifest, deep, outside, filepath.Join(root, ManifestName)} {
+		write(t, path, "{}")
+	}
+	if err := CheckManifestPath(manifest, []string{strings.ToUpper(root)}); err != nil {
+		t.Fatalf("valid batch rejected: %v", err)
+	}
+	junction := filepath.Join(root, "junction")
+	makeJunction(t, junction, filepath.Dir(outside))
+	link := filepath.Join(root, "link", ManifestName)
+	if err := os.Mkdir(filepath.Dir(link), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{
+		outside, deep, filepath.Join(root, ManifestName), manifest + ":stream", link,
+		filepath.Join(junction, ManifestName), batch + `\..\batch\manifest.json`,
+		filepath.Join(root, "batch:stream", ManifestName), filepath.Join(batch, "missing.json"),
+	} {
+		if err := CheckManifestPath(path, roots); err == nil {
+			t.Errorf("accepted manifest %q", path)
+		}
+	}
+	for _, path := range []string{manifest, deep, outside} {
+		if data, err := os.ReadFile(path); err != nil || string(data) != "{}" {
+			t.Errorf("manifest %q changed: %q, %v", path, data, err)
+		}
+	}
+}
+
+func TestUndoRejectsInvalidSourcesAndProtectedDestination(t *testing.T) {
+	base := t.TempDir()
+	t.Chdir(base)
+	batch := filepath.Join(base, "batch")
+	files := filepath.Join(batch, "files")
+	inside := filepath.Join(files, "keep.txt")
+	sibling := filepath.Join(batch, "files2", "keep.txt")
+	write(t, inside, "keep")
+	write(t, sibling, "keep")
+	junction := filepath.Join(files, "link")
+	makeJunction(t, junction, filepath.Dir(sibling))
+	dest := filepath.Join(base, "restored.txt")
+	manifest := filepath.Join(batch, ManifestName)
+	for _, tc := range []struct{ source, original, reason string }{
+		{sibling, dest, "not inside"},
+		{files, dest, "not inside"},
+		{inside + ":stream", dest, "not inside"},
+		{files + `\..\files\keep.txt`, dest, "not inside"},
+		{filepath.Join(junction, "keep.txt"), dest, "reparse"},
+		{junction, dest, "reparse"},
+		{inside, "restored.txt", "protected location"},
+	} {
+		id := fileIDForTest(t, strings.TrimSuffix(tc.source, ":stream")).FileID
+		item := model.ExecutionItem{OriginalPath: tc.original, QuarantinePath: tc.source, FileID: id, State: model.StateQuarantined}
+		if err := writeManifest(manifest, &model.Execution{Schema: model.ExecutionSchema, Items: []model.ExecutionItem{item}}); err != nil {
+			t.Fatal(err)
+		}
+		result, err := Undo(context.Background(), manifest, time.Now())
+		if err != nil || result.Items[0].State != item.State || !strings.Contains(result.Items[0].Detail, tc.reason) {
+			t.Fatalf("Undo(%q -> %q) = %+v, %v", tc.source, tc.original, result.Items, err)
+		}
+		assertRecordedRefusal(t, manifest, result.Items[0])
+		if _, err := os.Lstat(dest); !os.IsNotExist(err) {
+			t.Fatalf("unexpected restore destination: %v", err)
+		}
+	}
+	for _, path := range []string{inside, sibling} {
+		if data, err := os.ReadFile(path); err != nil || string(data) != "keep" {
+			t.Fatalf("source %q disturbed: %q, %v", path, data, err)
+		}
+	}
+}
+
+func assertRecordedRefusal(t *testing.T, manifest string, item model.ExecutionItem) {
+	t.Helper()
+	data, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved model.Execution
+	if err := json.Unmarshal(data, &saved); err != nil || len(saved.Items) != 1 {
+		t.Fatalf("saved manifest = %s, %v", data, err)
+	}
+	got := saved.Items[0]
+	if got.State != item.State || got.QuarantinePath != item.QuarantinePath || got.Detail == "" || got.Detail != item.Detail {
+		t.Fatalf("saved refusal = %+v, want %+v", got, item)
+	}
+}
 
 // buildPlan writes old files under the test's temporary directory, which lies inside the
 // user Temp directory that the built-in user-temp rule covers, and plans them for real.
@@ -175,7 +299,7 @@ func TestUndoTreatsUnmovedIntentAsSkipped(t *testing.T) {
 	}
 }
 
-func TestApplyMovesOnlySelectedItems(t *testing.T) {
+func TestApplyMovesOnlySelectedItemsAndRejectsDuplicateSelection(t *testing.T) {
 	root, reviewed := buildPlan(t, "a.tmp", "b.tmp")
 	quarantineRoot := filepath.Join(t.TempDir(), "quarantine")
 	a, b := filepath.Join(root, "a.tmp"), filepath.Join(root, "b.tmp")
@@ -198,5 +322,84 @@ func TestApplyMovesOnlySelectedItems(t *testing.T) {
 	}
 	if _, err := os.Stat(a); err != nil {
 		t.Fatalf("unselected a.tmp moved: %v", err)
+	}
+}
+
+func TestApplyRejectsReparseQuarantineRootWithoutCreatingDirectories(t *testing.T) {
+	_, reviewed := buildPlan(t, "root.tmp")
+	base := t.TempDir()
+	target := filepath.Join(base, "target")
+	if err := os.Mkdir(target, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(base, "junction-root")
+	makeJunction(t, link, target)
+	root := filepath.Join(link, "new", "quarantine")
+	if _, _, err := Apply(context.Background(), reviewed, nil, reviewed.Digest, root, time.Now()); err == nil {
+		t.Fatal("Apply accepted a quarantine root through a junction")
+	}
+	if _, err := os.Stat(root); !os.IsNotExist(err) {
+		t.Fatalf("reparse quarantine root was created: %v", err)
+	}
+	if entries, err := os.ReadDir(target); err != nil || len(entries) != 0 {
+		t.Fatalf("junction target changed: %v, entries=%v", err, entries)
+	}
+}
+
+func TestUndoRejectsReparseAncestorBeforeCreatingParents(t *testing.T) {
+	base := t.TempDir()
+	target := filepath.Join(base, "target")
+	if err := os.Mkdir(target, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(base, "junction-parent")
+	makeJunction(t, link, target)
+	quarantine := filepath.Join(base, "q", "files")
+	if err := os.MkdirAll(quarantine, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	quarantined := filepath.Join(quarantine, "item.tmp")
+	if err := os.WriteFile(quarantined, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	original := filepath.Join(link, "missing", "item.tmp")
+	info := fileIDForTest(t, quarantined)
+	manifest := filepath.Join(base, "q", ManifestName)
+	execution := model.Execution{Schema: model.ExecutionSchema, Items: []model.ExecutionItem{{OriginalPath: original, QuarantinePath: quarantined, FileID: info.FileID, State: model.StateQuarantined}}}
+	if err := writeManifest(manifest, &execution); err != nil {
+		t.Fatal(err)
+	}
+	result, err := Undo(context.Background(), manifest, time.Now())
+	if err != nil || result.Items[0].State != model.StateQuarantined {
+		t.Fatalf("Undo junction ancestor = %#v, %v", result.Items, err)
+	}
+	if _, err := os.Stat(filepath.Join(target, "missing")); !os.IsNotExist(err) {
+		t.Fatalf("Undo created through junction: %v", err)
+	}
+}
+
+func TestUndoCreatesLegalMissingParents(t *testing.T) {
+	base := t.TempDir()
+	quarantine := filepath.Join(base, "q", "files")
+	if err := os.MkdirAll(quarantine, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	quarantined := filepath.Join(quarantine, "item.tmp")
+	if err := os.WriteFile(quarantined, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	original := filepath.Join(base, "one", "two", "three", "item.tmp")
+	info := fileIDForTest(t, quarantined)
+	manifest := filepath.Join(base, "q", ManifestName)
+	execution := model.Execution{Schema: model.ExecutionSchema, Items: []model.ExecutionItem{{OriginalPath: original, QuarantinePath: quarantined, FileID: info.FileID, State: model.StateQuarantined}}}
+	if err := writeManifest(manifest, &execution); err != nil {
+		t.Fatal(err)
+	}
+	result, err := Undo(context.Background(), manifest, time.Now())
+	if err != nil || result.Items[0].State != model.StateRestored {
+		t.Fatalf("Undo legal missing parents = %#v, %v", result.Items, err)
+	}
+	if data, err := os.ReadFile(original); err != nil || string(data) != "x" {
+		t.Fatalf("restored content = %q, %v", data, err)
 	}
 }

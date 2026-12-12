@@ -468,13 +468,10 @@ func (a *App) ListQuarantine() []executor.BatchSummary {
 
 // checkManifest only accepts manifests inside a Pare quarantine root.
 func (a *App) checkManifest(manifest string) error {
-	clean := strings.ToLower(filepath.Clean(manifest))
-	for _, root := range a.quarantineRoots() {
-		if strings.HasPrefix(clean, strings.ToLower(root)+`\`) && filepath.Base(clean) == executor.ManifestName {
-			return nil
-		}
+	if err := executor.CheckManifestPath(manifest, a.quarantineRoots()); err != nil {
+		return fmt.Errorf("不是 Pare 隔离区里的记录：%w", err)
 	}
-	return errors.New("不是 Pare 隔离区里的记录")
+	return nil
 }
 
 func (a *App) UndoBatch(manifest string) (model.Execution, error) {

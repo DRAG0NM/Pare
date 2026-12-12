@@ -3,7 +3,9 @@ package tree
 
 import (
 	"path/filepath"
+	"runtime"
 	"sort"
+	"strings"
 
 	"github.com/DRAG0NM/Pare/internal/model"
 )
@@ -107,5 +109,14 @@ func aggregate(node *Node) {
 
 // Find returns the node at path, or nil.
 func (t *Tree) Find(path string) *Node {
-	return t.nodes[path]
+	if node := t.nodes[path]; node != nil || runtime.GOOS != "windows" {
+		return node
+	}
+	// Avoid duplicating the entire scan index for occasional case-only misses.
+	for scanned, node := range t.nodes {
+		if strings.EqualFold(scanned, path) {
+			return node
+		}
+	}
+	return nil
 }

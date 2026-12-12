@@ -8,7 +8,7 @@
 
 <p align="center">
   <img alt="Plateforme" src="https://img.shields.io/badge/platform-Windows%2011-0c0c0c?style=flat-square&labelColor=1b1b1b">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.4.1--beta-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.4.1--preview-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="Licence" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="Go" src="https://img.shields.io/badge/Go-core-0c0c0c?style=flat-square&labelColor=1b1b1b&logo=go&logoColor=white">
   <img alt="Svelte" src="https://img.shields.io/badge/Svelte-UI-0c0c0c?style=flat-square&labelColor=1b1b1b&logo=svelte&logoColor=white">
@@ -94,7 +94,7 @@ Pour les workflows scriptés ou sans interface, le cœur en ligne de commande (`
 | **Analyse** | Énumère le lecteur ou le dossier en parallèle et construit un index des tailles, des identifiants de fichier et des horodatages. Les points d'analyse sont listés, mais pas suivis. |
 | **Enquête approfondie** | Le modèle part de la vue d'ensemble et d'indices d'anomalies calculés localement (fichiers énormes, disques virtuels, grappes de fichiers de même taille, versions côte à côte, binaires multiplateformes), puis affine avec ses outils et signale ses constats dès que les preuves suffisent. Trois profondeurs sont proposées (60/100/150 étapes) ; « continuer » reprend ce que le tour précédent a déjà vérifié, ne cherche que les problèmes non encore signalés, et cumule étapes, jetons et durée. |
 | **Confirmation** | Affiche, pour chaque option choisie, les fichiers qui seront déplacés ou les commandes qui seront exécutées, avec les avertissements et la nécessité éventuelle de droits d'administrateur. Les commandes extérieures aux modèles pris en charge doivent être cochées comme lues. |
-| **Exécution** | Les mises en quarantaine passent en premier. Les modèles pris en charge s'exécutent sous forme de tableaux d'arguments validés, jamais via un shell. |
+| **Exécution** | Les mises en quarantaine passent en premier. Les modèles d'action sont limités à une liste blanche de modèles fixes, tous les paramètres saisis par l'utilisateur étant strictement validés par expression régulière ou liste blanche (les modèles n'acceptent jamais de commande shell libre) ; la plupart appellent directement les binaires, seuls certains exécutent des sous-commandes contrôlées (par exemple `sh -c` pour écrire la configuration de journald, ou `cmd.exe /d /c` pour vider les caches des gestionnaires de paquets). |
 | **Récapitulatif** | Espace libre avant et après, octets en quarantaine avec un bouton de purge, résultats par option et étapes de prévention. |
 | **Quarantaine** | Chaque lot sur les lecteurs locaux, restaurable sans écraser ce qui a pris depuis la place du chemin d'origine. Un historique simple des nettoyages passés figure en bas. |
 
@@ -119,7 +119,7 @@ go build -tags desktop,production -ldflags "-w -s -H windowsgui" -o pare-desktop
 
 La CLI Wails n'est pas nécessaire ; Wails v2 est utilisé comme bibliothèque Go. `pnpm --dir desktop/frontend dev` sert l'interface dans un navigateur avec des données de démonstration intégrées, pour travailler sur la mise en page. L'icône et les ressources de version de l'exécutable sont générées à partir de `desktop/winres` avec [go-winres](https://github.com/tc-hib/go-winres).
 
-Le cœur en ligne de commande (`pare scan`, `plan`, `apply`, `undo`) est documenté dans [docs/cli.md](docs/cli.md). Les notes de conception et la feuille de route par étapes se trouvent dans [docs/design.md](docs/design.md) et [docs/development-plan.md](docs/development-plan.md) (rédigés en chinois).
+Le cœur en ligne de commande (`pare scan`, `plan`, `apply`, `undo`, `serve`) est documenté dans [docs/cli.md](docs/cli.md). Les notes de conception et la feuille de route par étapes se trouvent dans [docs/design.md](docs/design.md) et [docs/development-plan.md](docs/development-plan.md) (rédigés en chinois).
 
 ## Licence
 

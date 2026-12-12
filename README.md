@@ -8,7 +8,7 @@
 
 <p align="center">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2011-0c0c0c?style=flat-square&labelColor=1b1b1b">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.4.1--beta-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.4.1--preview-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="Go" src="https://img.shields.io/badge/Go-core-0c0c0c?style=flat-square&labelColor=1b1b1b&logo=go&logoColor=white">
   <img alt="Svelte" src="https://img.shields.io/badge/Svelte-UI-0c0c0c?style=flat-square&labelColor=1b1b1b&logo=svelte&logoColor=white">
@@ -94,7 +94,7 @@ For scripted or headless workflows, the CLI core (`pare.exe`) runs directly from
 | **Scan** | Enumerates the drive or folder in parallel and builds an index of sizes, file IDs and timestamps. Reparse points are listed, not followed. |
 | **Deep dive** | The model starts from the overview and local anomaly hints (huge files, virtual disks, same-size clusters, side-by-side versions, multi-platform binaries), then narrows down with its tools and reports findings as soon as the evidence is sufficient. Three depths are offered (60/100/150 steps); a follow-up run inherits what the previous round already checked, looks only for problems not yet reported, and keeps the accumulated steps, tokens and time. |
 | **Confirm** | Shows, for every chosen option, the files that will move or the commands that will run, with warnings and whether administrator rights are needed. Commands outside the supported templates must be ticked as read. |
-| **Execute** | Quarantines run first. Supported templates run as validated argument arrays, never through a shell. |
+| **Execute** | Quarantines run first. Action templates are restricted to an allowlist of fixed templates with all user parameters strictly validated by regex or allowlist (templates never take free-form shell input); most invoke binaries directly, while specific ones run controlled subcommands (such as `sh -c` to write journald config or `cmd.exe /d /c` to clear package manager caches). |
 | **Summary** | Free space before and after, quarantined bytes with a purge button, per-option results and prevention steps. |
 | **Quarantine** | Every batch on local drives, restorable without overwriting anything that has since taken the original path. A plain history of past cleanups sits at the bottom. |
 
@@ -119,7 +119,7 @@ go build -tags desktop,production -ldflags "-w -s -H windowsgui" -o pare-desktop
 
 The Wails CLI is not needed; Wails v2 is used as a Go library. `pnpm --dir desktop/frontend dev` serves the interface in a browser with built-in demo data for layout work. The executable's icon and version resources are generated from `desktop/winres` with [go-winres](https://github.com/tc-hib/go-winres).
 
-The command-line core (`pare scan`, `plan`, `apply`, `undo`) is documented in [docs/cli.md](docs/cli.md). Design notes and the staged roadmap are in [docs/design.md](docs/design.md) and [docs/development-plan.md](docs/development-plan.md) (Chinese).
+The command-line core (`pare scan`, `plan`, `apply`, `undo`, `serve`) is documented in [docs/cli.md](docs/cli.md). Design notes and the staged roadmap are in [docs/design.md](docs/design.md) and [docs/development-plan.md](docs/development-plan.md) (Chinese).
 
 ## License
 

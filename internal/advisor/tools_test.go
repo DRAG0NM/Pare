@@ -85,6 +85,18 @@ func TestHintsFlagMachineSpecificPatterns(t *testing.T) {
 	}
 }
 
+func TestPreparedIndexSharedByToolCalls(t *testing.T) {
+	env := Environment{Report: model.ScanReport{Nodes: []model.Node{{Path: "b"}, {Path: "a"}}}}
+	env.PrepareIndex()
+	call := env
+	if len(env.sorted) != 2 || env.sorted[0].Path != "a" || &call.nodes()[0] != &env.sorted[0] {
+		t.Fatal("tool call did not inherit a prepared sorted index")
+	}
+	if env.Report.Nodes[0].Path != "b" {
+		t.Fatal("preparing the index reordered the original report")
+	}
+}
+
 func TestScanToolsAnswerFromTheIndex(t *testing.T) {
 	env := testEnvironment()
 	listing, err := call(t, env, "list_dir", map[string]any{"path": `C:\Windows\SystemTemp`, "limit": 3})
@@ -107,6 +119,9 @@ func TestSensitiveContentNeedsConsent(t *testing.T) {
 	os.WriteFile(secret, []byte("TOKEN=abc"), 0o600)
 	plain := filepath.Join(dir, "notes.txt")
 	os.WriteFile(plain, []byte("hello pare"), 0o600)
+	if _, err := call(t, testEnvironment(), "read_text", map[string]any{"path": secret + ":$DATA"}); err == nil {
+		t.Fatal("read_text ADS should be refused")
+	}
 
 	env := testEnvironment()
 	if _, err := call(t, env, "read_text", map[string]any{"path": secret}); err != errDenied {

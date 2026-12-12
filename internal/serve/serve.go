@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -262,6 +263,7 @@ func (s *Server) scan(ctx context.Context, root string) (ScanSummary, error) {
 		}
 	}
 	env := &advisor.Environment{Root: root, Report: report, Tree: built, VolumeUsed: used, Now: s.opts.Now, SkipSystemChecks: s.opts.SkipSystemChecks}
+	env.PrepareIndex()
 	s.mu.Lock()
 	s.report, s.built, s.env, s.root = report, built, env, root
 	s.prepared = map[string]*prepared{}
@@ -400,12 +402,33 @@ func (s *Server) prepare(ctx context.Context, p PrepareParams) (Preview, error) 
 	preview.ID = randomID()
 	preview.Digest = digestOf(preview.ID, digestParts)
 	preview.ExpiresAt = now.Add(planTTL)
+	entry.digest, entry.expires = preview.Digest, preview.ExpiresAt
 	if preview.Runnable {
 		s.mu.Lock()
+		now = s.opts.Now()
+		for id, prepared := range s.prepared {
+			if !prepared.expires.After(now) {
+				delete(s.prepared, id)
+			}
+		}
 		s.prepared[preview.ID] = entry
+		if len(s.prepared) > 64 {
+			type preparedEntry struct {
+				id string
+				at time.Time
+			}
+			entries := make([]preparedEntry, 0, len(s.prepared))
+			for id, prepared := range s.prepared {
+				entries = append(entries, preparedEntry{id: id, at: prepared.expires})
+			}
+			sort.Slice(entries, func(i, j int) bool { return entries[i].at.Before(entries[j].at) })
+			for len(s.prepared) > 64 {
+				delete(s.prepared, entries[0].id)
+				entries = entries[1:]
+			}
+		}
 		s.mu.Unlock()
 	}
-	entry.digest, entry.expires = preview.Digest, preview.ExpiresAt
 	return preview, nil
 }
 
@@ -441,7 +464,7 @@ func (s *Server) execute(ctx context.Context, id, digest string) (ExecuteResult,
 	case entry.digest != digest:
 		s.mu.Unlock()
 		return ExecuteResult{}, errors.New("digest does not match the prepared cleanup")
-	case s.opts.Now().After(entry.expires):
+	case !s.opts.Now().Before(entry.expires):
 		s.mu.Unlock()
 		return ExecuteResult{}, errors.New("the prepared cleanup expired; prepare it again")
 	}
@@ -513,13 +536,7 @@ func (s *Server) purge(ctx context.Context, manifest string) (PurgeResult, error
 
 // checkManifest only accepts manifests inside a Pare quarantine root.
 func (s *Server) checkManifest(manifest string) error {
-	clean := strings.ToLower(filepath.Clean(manifest))
-	for _, root := range s.opts.QuarantineRoots() {
-		if strings.HasPrefix(clean, strings.ToLower(filepath.Clean(root))+`\`) && filepath.Base(clean) == executor.ManifestName {
-			return nil
-		}
-	}
-	return errors.New("not a manifest inside a Pare quarantine")
+	return executor.CheckManifestPath(manifest, s.opts.QuarantineRoots())
 }
 
 // digestOf binds a preview's id to exactly what it would do: the plan digest (which

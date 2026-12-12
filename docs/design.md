@@ -1,14 +1,12 @@
 # Pare 设计稿
 
-> 状态：设计基线。文中完整清理流程仍是目标；当前已验证到只读 Windows CLI 扫描，不代表规则、计划、隔离或撤回已经实现。
+> 状态：早期设计基线（供架构与边界参考）。CLI（`scan` / `plan` / `apply` / `undo`）、Wails 桌面端、规则引擎、AI 深挖、同卷隔离、批次回滚与立即清空均已落地，当前仓库发布至 `v0.4.1`；最新使用与演进记录见 [README.zh-CN.md](../README.zh-CN.md)、[cli.zh-CN.md](cli.zh-CN.md) 与 [development-plan.md](development-plan.md)。
 
-## 实现进度
+## 早期原型基线说明
 
-首个原型使用 Go 和 `GetFileInformationByHandleEx(FileIdBothDirectoryInfo)` 批量读取所选目录树，并输出 `pare.scan/1` JSON。目录访问失败保留为覆盖错误；reparse point 会作为节点列出，但不会继续打开其目标。File ID 来自目录枚举记录，报告同时包含根目录卷序列号作为卷范围标识。
+本文记录了 Pare 核心设计确立时的模块划分、扫描模型与安全边界。首个原型基于 Go 与 `GetFileInformationByHandleEx(FileIdBothDirectoryInfo)` 批量读取目录树并输出 `pare.scan/1` JSON（保留目录覆盖错误、列出而不穿透 reparse point、记录根目录卷序列号）；随后确立的 `pare.plan/1` 逐文件计划、同卷隔离顺序、manifest 撤回不覆盖、硬保护路径以及第 7 节补充的 AI 深挖与多协议接入决策（D3、D8–D14）构成了当前 `v0.4.1` 的实际基线。
 
-`pare plan` 在扫描报告上运行内置规则，输出逐文件的 `pare.plan/1` 计划；只有全部证据为 `pass` 的项标为可执行，可执行字节按 File ID 去重。`pare apply` 在用户以计划摘要确认后，把可执行项按第 6 节的顺序移入同卷隔离目录；`pare undo` 按 manifest 撤回且不覆盖。首版只支持同卷，没有永久删除或清空命令。
-
-当前原型仍有明确限制：扫描报告不去重硬链接路径、不计算目录汇总、不读取 `$MFT`。完整设计中的其他模块要等只读契约、样本测试和安全边界逐步实现后再视为可用。
+扫描边界说明：当前默认扫描后端仍采用目录枚举（不直接解析 `$MFT`），具体覆盖限制与兼容细节见 [known-limitations.md](known-limitations.md)。
 
 ## 1. 目标与边界
 

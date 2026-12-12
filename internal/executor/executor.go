@@ -60,6 +60,51 @@ func DefaultQuarantineRoot(path string) string {
 	return filepath.VolumeName(path) + `\.pare-quarantine`
 }
 
+func absolutePath(path string) bool {
+	volume := filepath.VolumeName(path)
+	return volume != "" && filepath.IsAbs(path) && filepath.FromSlash(path) == filepath.Clean(path) &&
+		!strings.Contains(path[len(volume):], ":")
+}
+
+// CheckManifestPath accepts an existing, non-reparse <root>/<batch>/manifest.json only.
+func CheckManifestPath(manifest string, roots []string) error {
+	if openLocked == nil {
+		return ErrUnsupportedPlatform
+	}
+	batch := filepath.Dir(manifest)
+	invalid := errors.New("not a manifest inside a Pare quarantine")
+	if !absolutePath(manifest) || !strings.EqualFold(filepath.Base(manifest), ManifestName) ||
+		batch == filepath.Dir(batch) || strings.TrimRight(batch, " .") != batch {
+		return invalid
+	}
+	for _, root := range roots {
+		if !strings.EqualFold(filepath.Dir(batch), filepath.Clean(root)) {
+			continue
+		}
+		if reparse, err := hasReparseAncestor(manifest); err != nil || reparse {
+			return errors.New("manifest parent is a reparse point or cannot be checked")
+		}
+		stat, err := os.Lstat(manifest)
+		if err != nil {
+			return err
+		}
+		if stat.Mode()&os.ModeSymlink != 0 || !stat.Mode().IsRegular() {
+			return invalid
+		}
+		file, err := openLocked(manifest)
+		if err != nil {
+			return err
+		}
+		info, infoErr := file.Info()
+		closeErr := file.Close()
+		if infoErr != nil || closeErr != nil || info.Reparse || info.Directory {
+			return invalid
+		}
+		return nil
+	}
+	return invalid
+}
+
 // Apply quarantines executable items of a verified plan: the paths in selected, or every
 // executable item when selected is nil. confirm must equal the plan digest, which ties
 // the action to the plan the user reviewed. A selected path that is not an executable
@@ -89,6 +134,9 @@ func Apply(ctx context.Context, p model.Plan, selected []string, confirm, root s
 	}
 
 	batch := filepath.Join(root, now.UTC().Format("20060102-150405")+"-"+strings.TrimPrefix(p.Digest, "sha256:")[:12])
+	if reparse, err := hasReparseAncestor(filepath.Join(root, "x")); err != nil || reparse {
+		return model.Execution{}, "", fmt.Errorf("quarantine root %q passes through a reparse point or cannot be checked: %v", root, err)
+	}
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return model.Execution{}, "", err
 	}
@@ -134,6 +182,13 @@ func Apply(ctx context.Context, p model.Plan, selected []string, confirm, root s
 		item.State = model.StateIntent
 		if err := writeManifest(manifest, &execution); err != nil {
 			return execution, manifest, err
+		}
+		if reparse, err := hasReparseAncestor(item.QuarantinePath); err != nil || reparse {
+			item.State, item.Detail = model.StateSkipped, "quarantine destination passes through a reparse point or cannot be checked"
+			if err := writeManifest(manifest, &execution); err != nil {
+				return execution, manifest, err
+			}
+			continue
 		}
 		item.State, item.Detail = quarantine(*item)
 		if err := writeManifest(manifest, &execution); err != nil {
@@ -227,22 +282,45 @@ func compare(item model.ExecutionItem, info fileInfo) string {
 	return strings.Join(changes, ", ")
 }
 
-// Undo moves quarantined files back. It never replaces a file at the original path; such
-// items become conflicts and stay in quarantine.
-func Undo(ctx context.Context, manifest string, now time.Time) (model.Execution, error) {
+func readBatch(manifest string, now time.Time) (model.Execution, string, error) {
 	if openLocked == nil {
-		return model.Execution{}, ErrUnsupportedPlatform
+		return model.Execution{}, "", ErrUnsupportedPlatform
+	}
+	filesRoot := filepath.Clean(filepath.Join(filepath.Dir(manifest), "files"))
+	if !absolutePath(filesRoot) {
+		return model.Execution{}, "", errors.New("manifest files directory is not an absolute Windows path")
 	}
 	data, err := os.ReadFile(manifest)
 	if err != nil {
-		return model.Execution{}, err
+		return model.Execution{}, "", err
 	}
 	var execution model.Execution
 	if err := json.Unmarshal(data, &execution); err != nil {
-		return model.Execution{}, fmt.Errorf("parse manifest: %w", err)
+		return model.Execution{}, "", fmt.Errorf("parse manifest: %w", err)
 	}
 	execution.UpdatedAt = now.UTC()
+	return execution, filesRoot, nil
+}
 
+func checkQuarantinePath(path, filesRoot string) error {
+	rel, err := filepath.Rel(filesRoot, path)
+	if !absolutePath(path) || !strings.EqualFold(filepath.VolumeName(path), filepath.VolumeName(filesRoot)) ||
+		err != nil || rel == "." || !filepath.IsLocal(rel) {
+		return errors.New("not inside this batch; left untouched")
+	}
+	if reparse, err := hasReparseAncestor(path); err != nil || reparse {
+		return errors.New("path passes through a reparse point or cannot be checked")
+	}
+	return nil
+}
+
+// Undo moves quarantined files back. It never replaces a file at the original path; such
+// items become conflicts and stay in quarantine.
+func Undo(ctx context.Context, manifest string, now time.Time) (model.Execution, error) {
+	execution, filesRoot, err := readBatch(manifest, now)
+	if err != nil {
+		return execution, err
+	}
 	for i := range execution.Items {
 		if err := ctx.Err(); err != nil {
 			return execution, err
@@ -251,7 +329,7 @@ func Undo(ctx context.Context, manifest string, now time.Time) (model.Execution,
 		if item.State != model.StateQuarantined && item.State != model.StateIntent && item.State != model.StateConflict {
 			continue
 		}
-		item.State, item.Detail = restore(*item)
+		item.State, item.Detail = restore(*item, filesRoot)
 		if err := writeManifest(manifest, &execution); err != nil {
 			return execution, err
 		}
@@ -259,7 +337,16 @@ func Undo(ctx context.Context, manifest string, now time.Time) (model.Execution,
 	return execution, nil
 }
 
-func restore(item model.ExecutionItem) (model.ExecutionState, string) {
+func restore(item model.ExecutionItem, filesRoot string) (model.ExecutionState, string) {
+	if err := checkQuarantinePath(item.QuarantinePath, filesRoot); err != nil {
+		return item.State, "restore refused: " + err.Error()
+	}
+	if protected, reason := plan.Protected(item.OriginalPath); protected {
+		return item.State, "protected location: " + reason
+	}
+	if !absolutePath(item.OriginalPath) || !strings.EqualFold(filepath.VolumeName(item.OriginalPath), filepath.VolumeName(filesRoot)) {
+		return item.State, "restore refused: invalid original path or different volume"
+	}
 	file, err := openLocked(item.QuarantinePath)
 	if errors.Is(err, errMissing) && item.State == model.StateIntent {
 		// The move never happened; the file is still at its original path or gone.
@@ -273,8 +360,11 @@ func restore(item model.ExecutionItem) (model.ExecutionState, string) {
 	if err != nil {
 		return item.State, err.Error()
 	}
-	if info.FileID != item.FileID {
-		return item.State, "quarantined file has a different file ID"
+	if info.Reparse || info.FileID != item.FileID {
+		return item.State, "restore refused: quarantined item identity or reparse state changed"
+	}
+	if reparse, err := hasReparseAncestor(item.OriginalPath); err != nil || reparse {
+		return item.State, "original parent directory is a reparse point or cannot be checked"
 	}
 	if err := os.MkdirAll(filepath.Dir(item.OriginalPath), 0o700); err != nil {
 		return item.State, "recreate parent directory: " + err.Error()
@@ -317,16 +407,10 @@ func writeManifest(path string, execution *model.Execution) error {
 // items Pare moved into the batch (quarantined or kept as conflicts) are deleted, and only
 // paths inside the batch's files folder; the manifest stays as a record.
 func Purge(ctx context.Context, manifest string, now time.Time) (model.Execution, error) {
-	data, err := os.ReadFile(manifest)
+	execution, filesRoot, err := readBatch(manifest, now)
 	if err != nil {
-		return model.Execution{}, err
+		return execution, err
 	}
-	var execution model.Execution
-	if err := json.Unmarshal(data, &execution); err != nil {
-		return model.Execution{}, fmt.Errorf("parse manifest: %w", err)
-	}
-	execution.UpdatedAt = now.UTC()
-	files := strings.ToLower(filepath.Join(filepath.Dir(manifest), "files")) + `\`
 	for i := range execution.Items {
 		if err := ctx.Err(); err != nil {
 			return execution, err
@@ -335,16 +419,7 @@ func Purge(ctx context.Context, manifest string, now time.Time) (model.Execution
 		if item.State != model.StateQuarantined && item.State != model.StateConflict {
 			continue
 		}
-		target := filepath.Clean(item.QuarantinePath)
-		if !strings.HasPrefix(strings.ToLower(target), files) {
-			item.Detail = "not inside this batch; left untouched"
-			continue
-		}
-		if err := removeAll(target); err != nil {
-			item.Detail = "delete failed: " + err.Error()
-		} else {
-			item.State, item.Detail = model.StatePurged, ""
-		}
+		item.State, item.Detail = purgeItem(*item, filesRoot)
 		if err := writeManifest(manifest, &execution); err != nil {
 			return execution, err
 		}
@@ -352,19 +427,71 @@ func Purge(ctx context.Context, manifest string, now time.Time) (model.Execution
 	return execution, nil
 }
 
+func purgeItem(item model.ExecutionItem, filesRoot string) (model.ExecutionState, string) {
+	if err := checkQuarantinePath(item.QuarantinePath, filesRoot); err != nil {
+		return item.State, "delete refused: " + err.Error()
+	}
+	file, err := openLocked(item.QuarantinePath)
+	if err != nil {
+		return item.State, "delete refused: cannot open quarantined item: " + err.Error()
+	}
+	info, infoErr := file.Info()
+	closeErr := file.Close()
+	if infoErr != nil || closeErr != nil {
+		return item.State, "delete refused: cannot verify quarantined item"
+	}
+	if info.Reparse || info.FileID != item.FileID {
+		return item.State, "delete refused: quarantined item identity or reparse state changed"
+	}
+	if err := removeAll(item.QuarantinePath); err != nil {
+		return item.State, "delete failed: " + err.Error()
+	}
+	return model.StatePurged, ""
+}
+
 // removeAll deletes path and, if read-only files block it, clears their read-only flag
 // and tries once more.
 func removeAll(path string) error {
-	if err := os.RemoveAll(path); err == nil {
-		return nil
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
 	}
-	_ = filepath.WalkDir(path, func(p string, entry os.DirEntry, err error) error {
-		if err == nil && entry.Type().IsRegular() {
-			_ = os.Chmod(p, 0o666)
+	if info.Mode()&os.ModeSymlink != 0 {
+		return errors.New("refusing to remove a reparse point")
+	}
+	if info.IsDir() {
+		entries, err := os.ReadDir(path)
+		if err != nil {
+			return err
 		}
-		return nil
-	})
-	return os.RemoveAll(path)
+		for _, entry := range entries {
+			if entry.Type()&os.ModeSymlink != 0 {
+				return errors.New("refusing to traverse a reparse point")
+			}
+			child := filepath.Join(path, entry.Name())
+			if openLocked != nil {
+				file, openErr := openLocked(child)
+				if openErr != nil {
+					return openErr
+				}
+				childInfo, infoErr := file.Info()
+				file.Close()
+				if infoErr != nil {
+					return infoErr
+				}
+				if childInfo.Reparse {
+					return errors.New("refusing to traverse a reparse point")
+				}
+			}
+			if err := removeAll(child); err != nil {
+				return err
+			}
+		}
+		_ = os.Chmod(path, 0o700)
+		return os.Remove(path)
+	}
+	_ = os.Chmod(path, 0o666)
+	return os.Remove(path)
 }
 
 type BatchSummary struct {

@@ -141,7 +141,130 @@ func TestPurgeLeavesPathsOutsideTheBatch(t *testing.T) {
 	if err != nil || result.Items[0].State != model.StateQuarantined || !strings.Contains(result.Items[0].Detail, "not inside") {
 		t.Fatalf("purge of outside path = %+v, %v", result.Items, err)
 	}
+	assertRecordedRefusal(t, manifest, result.Items[0])
 	if _, err := os.Stat(outside); err != nil {
 		t.Fatal("file outside the batch was deleted")
+	}
+}
+
+type unverifiableFile struct{ lockedFile }
+
+func (unverifiableFile) Info() (fileInfo, error) { return fileInfo{}, os.ErrInvalid }
+
+func TestPurgePersistsEachRefusal(t *testing.T) {
+	batch := t.TempDir()
+	manifest := filepath.Join(batch, ManifestName)
+	files := filepath.Join(batch, "files")
+	outside := filepath.Join(batch, "other", "keep.txt")
+	inside := filepath.Join(files, "keep.txt")
+	unverified := filepath.Join(files, "unverified.txt")
+	for _, path := range []string{outside, inside, unverified} {
+		write(t, path, "keep")
+	}
+	link := filepath.Join(files, "link")
+	makeJunction(t, link, filepath.Dir(outside))
+	open := openLocked
+	t.Cleanup(func() { openLocked = open })
+	openLocked = func(path string) (lockedFile, error) {
+		file, err := open(path)
+		if path == unverified && err == nil {
+			return unverifiableFile{file}, nil
+		}
+		return file, err
+	}
+	for _, tc := range []struct{ path, reason string }{
+		{outside, "not inside"},
+		{inside + ":stream", "not inside"},
+		{filepath.Join(link, "keep.txt"), "reparse"},
+		{filepath.Join(files, "missing.txt"), "cannot open"},
+		{unverified, "cannot verify"},
+		{inside, "identity"},
+	} {
+		item := model.ExecutionItem{QuarantinePath: tc.path, State: model.StateConflict, FileID: "different-id"}
+		if err := writeManifest(manifest, &model.Execution{Schema: model.ExecutionSchema, Items: []model.ExecutionItem{item}}); err != nil {
+			t.Fatal(err)
+		}
+		result, err := Purge(context.Background(), manifest, time.Now())
+		if err != nil || result.Items[0].State != item.State || !strings.Contains(result.Items[0].Detail, tc.reason) {
+			t.Fatalf("Purge(%q) = %+v, %v", tc.path, result.Items, err)
+		}
+		assertRecordedRefusal(t, manifest, result.Items[0])
+	}
+	for _, path := range []string{outside, inside, unverified} {
+		if data, err := os.ReadFile(path); err != nil || string(data) != "keep" {
+			t.Fatalf("file %q disturbed: %q, %v", path, data, err)
+		}
+	}
+}
+
+func TestPurgeProtectsPrefixIdentityAndNestedReparseTargets(t *testing.T) {
+	base := t.TempDir()
+	batch := filepath.Join(base, "batch")
+	files := filepath.Join(batch, "files")
+	if err := os.MkdirAll(files, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	normal := filepath.Join(files, "ok.bin")
+	if err := os.WriteFile(normal, []byte("remove"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	siblingRoot := filepath.Join(batch, "files2")
+	if err := os.MkdirAll(siblingRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	sibling := filepath.Join(siblingRoot, "keep.bin")
+	if err := os.WriteFile(sibling, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mismatch := filepath.Join(files, "mismatch.bin")
+	if err := os.WriteFile(mismatch, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	external := filepath.Join(base, "external")
+	if err := os.MkdirAll(external, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	sentinel := filepath.Join(external, "sentinel.txt")
+	if err := os.WriteFile(sentinel, []byte("must survive"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reparse := filepath.Join(files, "reparse")
+	makeJunction(t, reparse, external)
+	nested := filepath.Join(files, "nested")
+	if err := os.Mkdir(nested, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	nestedLink := filepath.Join(nested, "external")
+	makeJunction(t, nestedLink, external)
+	manifest := filepath.Join(batch, ManifestName)
+	normalInfo := fileIDForTest(t, normal)
+	nestedInfo := fileIDForTest(t, nested)
+	reparseInfo := fileIDForTest(t, reparse)
+	execution := model.Execution{Schema: model.ExecutionSchema, Items: []model.ExecutionItem{
+		{QuarantinePath: normal, FileID: normalInfo.FileID, State: model.StateQuarantined},
+		{QuarantinePath: sibling, FileID: fileIDForTest(t, sibling).FileID, State: model.StateQuarantined},
+		{QuarantinePath: mismatch, FileID: "different-file-id", State: model.StateQuarantined},
+		{QuarantinePath: reparse, FileID: reparseInfo.FileID, State: model.StateQuarantined},
+		{QuarantinePath: nested, FileID: nestedInfo.FileID, State: model.StateQuarantined},
+	}}
+	if err := writeManifest(manifest, &execution); err != nil {
+		t.Fatal(err)
+	}
+	result, err := Purge(context.Background(), manifest, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Items[0].State != model.StatePurged {
+		t.Fatalf("normal purge state = %s, want purged", result.Items[0].State)
+	}
+	for i := 1; i < len(result.Items); i++ {
+		if result.Items[i].State == model.StatePurged {
+			t.Fatalf("protected target %d was purged: %+v", i, result.Items[i])
+		}
+	}
+	for _, path := range []string{sibling, mismatch, reparse, nested, sentinel} {
+		if _, err := os.Lstat(path); err != nil {
+			t.Fatalf("protected path %q missing after purge: %v", path, err)
+		}
 	}
 }

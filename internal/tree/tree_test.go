@@ -1,10 +1,36 @@
 package tree
 
 import (
+	"runtime"
 	"testing"
 
 	"github.com/DRAG0NM/Pare/internal/model"
 )
+
+func TestFindPrefersExactSpellingAndPreservesScannedPath(t *testing.T) {
+	const root = `C:\Data`
+	tr := Build(root, model.ScanReport{Nodes: []model.Node{
+		{Path: root + `\Cache`, ParentPath: root, Kind: "directory"},
+		{Path: root + `\A`, ParentPath: root, Kind: "file"},
+		{Path: root + `\a`, ParentPath: root, Kind: "file"},
+	}})
+	for _, path := range []string{root + `\A`, root + `\a`} {
+		if node := tr.Find(path); node == nil || node.Path != path {
+			t.Fatalf("exact lookup %q = %+v", path, node)
+		}
+	}
+	got := tr.Find(`c:\DATA\cache`)
+	if runtime.GOOS == "windows" {
+		if got == nil || got != tr.Find(root+`\Cache`) || got.Path != root+`\Cache` || tr.Find(`c:\data`) != tr.Root {
+			t.Fatalf("case-insensitive lookup lost scanned path: %+v", got)
+		}
+	} else if got != nil {
+		t.Fatalf("unexpected case-insensitive match: %+v", got)
+	}
+	if tr.Find(root+`\Missing`) != nil {
+		t.Fatal("found unscanned path")
+	}
+}
 
 func TestBuildAggregatesSubtreesAndGaps(t *testing.T) {
 	file := func(path, parent, id string, alloc model.ByteCount) model.Node {

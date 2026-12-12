@@ -8,7 +8,7 @@
 
 <p align="center">
   <img alt="Plattform" src="https://img.shields.io/badge/platform-Windows%2011-0c0c0c?style=flat-square&labelColor=1b1b1b">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.4.1--beta-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.4.1--preview-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="Lizenz" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="Go" src="https://img.shields.io/badge/Go-core-0c0c0c?style=flat-square&labelColor=1b1b1b&logo=go&logoColor=white">
   <img alt="Svelte" src="https://img.shields.io/badge/Svelte-UI-0c0c0c?style=flat-square&labelColor=1b1b1b&logo=svelte&logoColor=white">
@@ -94,7 +94,7 @@ Für skriptgesteuerte oder headless Workflows läuft der Kommandozeilenkern (`pa
 | **Scan** | Zählt das Laufwerk oder den Ordner parallel auf und erstellt einen Index aus Größen, Datei-IDs und Zeitstempeln. Reparsepunkte werden aufgelistet, aber nicht verfolgt. |
 | **Tiefenanalyse** | Das Modell beginnt mit der Übersicht und lokal berechneten Hinweisen auf Auffälligkeiten (riesige Dateien, virtuelle Festplatten, Gruppen gleich großer Dateien, nebeneinander vorhandene Versionen, Binärdateien für mehrere Plattformen), grenzt dann mit seinen Werkzeugen ein und meldet Befunde, sobald die Belege ausreichen. Es gibt drei Tiefenstufen (60/100/150 Schritte); „Weiter“ übernimmt, was die vorige Runde bereits geprüft hat, sucht nur noch nicht gemeldete Probleme und summiert Schritte, Token und Dauer. |
 | **Bestätigen** | Zeigt für jede gewählte Option die Dateien, die verschoben werden, oder die Befehle, die ausgeführt werden, samt Warnungen und dem Hinweis, ob Administratorrechte nötig sind. Befehle außerhalb der unterstützten Vorlagen müssen als gelesen angehakt werden. |
-| **Ausführen** | Quarantänen laufen zuerst. Unterstützte Vorlagen werden als validierte Argument-Arrays ausgeführt, nie über eine Shell. |
+| **Ausführen** | Quarantänen laufen zuerst. Aktionsvorlagen sind auf eine Positivliste fester Vorlagen beschränkt, alle Benutzereingaben werden streng per regulärem Ausdruck oder Positivliste validiert (Vorlagen nehmen niemals frei eingegebene Shell-Befehle an); die meisten rufen Programme direkt auf, nur einzelne führen kontrollierte Unterbefehle aus (etwa `sh -c`, um die journald-Konfiguration zu schreiben, oder `cmd.exe /d /c`, um die Caches der Paketmanager zu leeren). |
 | **Zusammenfassung** | Freier Speicherplatz vor und nach der Bereinigung, Bytes in Quarantäne mit Löschen-Schaltfläche, Ergebnisse je Option und Vorbeugungsschritte. |
 | **Quarantäne** | Jeder Stapel auf lokalen Laufwerken, wiederherstellbar, ohne etwas zu überschreiben, das inzwischen den ursprünglichen Pfad belegt. Ein schlichter Verlauf früherer Bereinigungen steht am Ende. |
 
@@ -119,7 +119,7 @@ go build -tags desktop,production -ldflags "-w -s -H windowsgui" -o pare-desktop
 
 Die Wails-CLI wird nicht benötigt; Wails v2 wird als Go-Bibliothek verwendet. `pnpm --dir desktop/frontend dev` stellt die Oberfläche mit integrierten Demodaten im Browser bereit, für die Arbeit am Layout. Das Symbol und die Versionsressourcen der ausführbaren Datei werden aus `desktop/winres` mit [go-winres](https://github.com/tc-hib/go-winres) erzeugt.
 
-Der Kommandozeilenkern (`pare scan`, `plan`, `apply`, `undo`) ist in [docs/cli.md](docs/cli.md) dokumentiert. Designnotizen und die gestufte Roadmap finden Sie in [docs/design.md](docs/design.md) und [docs/development-plan.md](docs/development-plan.md) (auf Chinesisch verfasst).
+Der Kommandozeilenkern (`pare scan`, `plan`, `apply`, `undo`, `serve`) ist in [docs/cli.md](docs/cli.md) dokumentiert. Designnotizen und die gestufte Roadmap finden Sie in [docs/design.md](docs/design.md) und [docs/development-plan.md](docs/development-plan.md) (auf Chinesisch verfasst).
 
 ## Lizenz
 

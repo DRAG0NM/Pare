@@ -90,10 +90,15 @@ func (f windowsFile) Rename(destination string) error {
 		return err
 	}
 	name = name[:len(name)-1]
+	if len(name) == 0 {
+		return errors.New("empty rename destination")
+	}
 	var header fileRenameInfo
 	offset := int(unsafe.Offsetof(header.FileName))
-	buffer := make([]byte, offset+len(name)*2+2)
+	buffer := make([]byte, offset+len(name)*2)
 	info := (*fileRenameInfo)(unsafe.Pointer(&buffer[0]))
+	info.ReplaceIfExists = 0
+	info.RootDirectory = 0
 	info.FileNameLength = uint32(len(name) * 2)
 	copy(unsafe.Slice((*uint16)(unsafe.Pointer(&buffer[offset])), len(name)), name)
 
@@ -129,6 +134,9 @@ func windowsHasReparseAncestor(path string) (bool, error) {
 			return false, err
 		}
 		attributes, err := windows.GetFileAttributes(pointer)
+		if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) || errors.Is(err, windows.ERROR_PATH_NOT_FOUND) {
+			return false, nil
+		}
 		if err != nil {
 			return false, err
 		}
