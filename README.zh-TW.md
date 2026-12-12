@@ -8,16 +8,16 @@
 
 <p align="center">
   <img alt="平台" src="https://img.shields.io/badge/platform-Windows%2011-0c0c0c?style=flat-square&labelColor=1b1b1b">
-  <img alt="版本" src="https://img.shields.io/badge/version-0.4.1--preview-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="版本" src="https://img.shields.io/badge/version-0.4.2--preview-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="授權" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="Go" src="https://img.shields.io/badge/Go-core-0c0c0c?style=flat-square&labelColor=1b1b1b&logo=go&logoColor=white">
   <img alt="Svelte" src="https://img.shields.io/badge/Svelte-UI-0c0c0c?style=flat-square&labelColor=1b1b1b&logo=svelte&logoColor=white">
 </p>
 
 <p align="center">
-  <a href="https://github.com/DRAG0NM/Pare/releases/download/v0.4.1/Pare-0.4.1-win-x64.zip"><img alt="下載 Windows 版" src="https://img.shields.io/badge/%E4%B8%8B%E8%BC%89%20Windows%20%E7%89%88-v0.4.1%20%E9%A0%90%E8%A6%BD%E7%89%88-d71920?style=for-the-badge&labelColor=0c0c0c&logo=windows&logoColor=white"></a>
+  <a href="https://github.com/DRAG0NM/Pare/releases/download/v0.4.2/Pare-0.4.2-win-x64.zip"><img alt="下載 Windows 版" src="https://img.shields.io/badge/%E4%B8%8B%E8%BC%89%20Windows%20%E7%89%88-v0.4.2%20%E9%A0%90%E8%A6%BD%E7%89%88-d71920?style=for-the-badge&labelColor=0c0c0c&logo=windows&logoColor=white"></a>
 </p>
-<p align="center"><sub>可攜式壓縮檔 · 9.5 MB · 免安裝 · <a href="https://github.com/DRAG0NM/Pare/releases/tag/v0.4.1">版本說明與檢查碼</a></sub></p>
+<p align="center"><sub>可攜式壓縮檔 · 5 MB · 免安裝 · <a href="https://github.com/DRAG0NM/Pare/releases/tag/v0.4.2">版本說明與檢查碼</a></sub></p>
 
 # Pare
 
@@ -53,12 +53,12 @@
 
 ## 快速安裝與使用
 
-1. 下載 [Pare-0.4.1-win-x64.zip](https://github.com/DRAG0NM/Pare/releases/download/v0.4.1/Pare-0.4.1-win-x64.zip)（單獨的 `pare-desktop.exe` 與 SHA-256 檢查碼見[發行頁面](https://github.com/DRAG0NM/Pare/releases/tag/v0.4.1)），解壓縮到任意目錄即可使用，無需安裝：
+1. 下載 [Pare-0.4.2-win-x64.zip](https://github.com/DRAG0NM/Pare/releases/download/v0.4.2/Pare-0.4.2-win-x64.zip)（單獨的 `pare-desktop.exe` 與 SHA-256 檢查碼見[發行頁面](https://github.com/DRAG0NM/Pare/releases/tag/v0.4.2)），解壓縮到任意目錄即可使用，無需安裝：
 
 ```powershell
-Expand-Archive .\Pare-0.4.1-win-x64.zip -DestinationPath .\Pare
+Expand-Archive .\Pare-0.4.2-win-x64.zip -DestinationPath .\Pare
 # 對照發行頁面的檢查碼驗證 SHA-256 後，以系統管理員身分執行 pare-desktop.exe
-Get-FileHash .\Pare-0.4.1-win-x64.zip -Algorithm SHA256
+Get-FileHash .\Pare-0.4.2-win-x64.zip -Algorithm SHA256
 ```
 
 2. 按右鍵選擇**以系統管理員身分執行**，才能看到完整掃描結果；非系統管理員模式下，只有 SYSTEM 能讀取的資料夾會單獨列為無法讀取。

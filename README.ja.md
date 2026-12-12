@@ -8,16 +8,16 @@
 
 <p align="center">
   <img alt="プラットフォーム" src="https://img.shields.io/badge/platform-Windows%2011-0c0c0c?style=flat-square&labelColor=1b1b1b">
-  <img alt="バージョン" src="https://img.shields.io/badge/version-0.4.1--preview-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="バージョン" src="https://img.shields.io/badge/version-0.4.2--preview-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="ライセンス" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="Go" src="https://img.shields.io/badge/Go-core-0c0c0c?style=flat-square&labelColor=1b1b1b&logo=go&logoColor=white">
   <img alt="Svelte" src="https://img.shields.io/badge/Svelte-UI-0c0c0c?style=flat-square&labelColor=1b1b1b&logo=svelte&logoColor=white">
 </p>
 
 <p align="center">
-  <a href="https://github.com/DRAG0NM/Pare/releases/download/v0.4.1/Pare-0.4.1-win-x64.zip"><img alt="Windows 版をダウンロード" src="https://img.shields.io/badge/Windows%20%E7%89%88%E3%82%92%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89-v0.4.1%20%E3%83%97%E3%83%AC%E3%83%93%E3%83%A5%E3%83%BC-d71920?style=for-the-badge&labelColor=0c0c0c&logo=windows&logoColor=white"></a>
+  <a href="https://github.com/DRAG0NM/Pare/releases/download/v0.4.2/Pare-0.4.2-win-x64.zip"><img alt="Windows 版をダウンロード" src="https://img.shields.io/badge/Windows%20%E7%89%88%E3%82%92%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89-v0.4.2%20%E3%83%97%E3%83%AC%E3%83%93%E3%83%A5%E3%83%BC-d71920?style=for-the-badge&labelColor=0c0c0c&logo=windows&logoColor=white"></a>
 </p>
-<p align="center"><sub>ポータブル zip · 9.5 MB · インストーラー不要 · <a href="https://github.com/DRAG0NM/Pare/releases/tag/v0.4.1">リリースノートとチェックサム</a></sub></p>
+<p align="center"><sub>ポータブル zip · 5 MB · インストーラー不要 · <a href="https://github.com/DRAG0NM/Pare/releases/tag/v0.4.2">リリースノートとチェックサム</a></sub></p>
 
 # Pare
 
@@ -53,12 +53,12 @@
 
 ## はじめに
 
-1. [Pare-0.4.1-win-x64.zip](https://github.com/DRAG0NM/Pare/releases/download/v0.4.1/Pare-0.4.1-win-x64.zip) をダウンロードし（単体の `pare-desktop.exe` と SHA-256 チェックサムは[リリースページ](https://github.com/DRAG0NM/Pare/releases/tag/v0.4.1)にあります）、好きな場所に展開します。インストールは不要です：
+1. [Pare-0.4.2-win-x64.zip](https://github.com/DRAG0NM/Pare/releases/download/v0.4.2/Pare-0.4.2-win-x64.zip) をダウンロードし（単体の `pare-desktop.exe` と SHA-256 チェックサムは[リリースページ](https://github.com/DRAG0NM/Pare/releases/tag/v0.4.2)にあります）、好きな場所に展開します。インストールは不要です：
 
 ```powershell
-Expand-Archive .\Pare-0.4.1-win-x64.zip -DestinationPath .\Pare
+Expand-Archive .\Pare-0.4.2-win-x64.zip -DestinationPath .\Pare
 # リリースページのチェックサムで SHA-256 を確認してから、pare-desktop.exe を管理者として実行します
-Get-FileHash .\Pare-0.4.1-win-x64.zip -Algorithm SHA256
+Get-FileHash .\Pare-0.4.2-win-x64.zip -Algorithm SHA256
 ```
 
 2. 完全なスキャンを行うには、右クリックして**管理者として実行**を選びます。昇格しない場合、SYSTEM だけが読み取れるフォルダーは読み取り不可として別に表示されます。

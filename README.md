@@ -8,16 +8,16 @@
 
 <p align="center">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2011-0c0c0c?style=flat-square&labelColor=1b1b1b">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.4.1--preview-3a3a3a?style=flat-square&labelColor=1b1b1b">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.4.2--preview-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square&labelColor=1b1b1b">
   <img alt="Go" src="https://img.shields.io/badge/Go-core-0c0c0c?style=flat-square&labelColor=1b1b1b&logo=go&logoColor=white">
   <img alt="Svelte" src="https://img.shields.io/badge/Svelte-UI-0c0c0c?style=flat-square&labelColor=1b1b1b&logo=svelte&logoColor=white">
 </p>
 
 <p align="center">
-  <a href="https://github.com/DRAG0NM/Pare/releases/download/v0.4.1/Pare-0.4.1-win-x64.zip"><img alt="Download for Windows" src="https://img.shields.io/badge/Download%20for%20Windows-v0.4.1%20preview-d71920?style=for-the-badge&labelColor=0c0c0c&logo=windows&logoColor=white"></a>
+  <a href="https://github.com/DRAG0NM/Pare/releases/download/v0.4.2/Pare-0.4.2-win-x64.zip"><img alt="Download for Windows" src="https://img.shields.io/badge/Download%20for%20Windows-v0.4.2%20preview-d71920?style=for-the-badge&labelColor=0c0c0c&logo=windows&logoColor=white"></a>
 </p>
-<p align="center"><sub>Portable zip · 9.5 MB · no installer · <a href="https://github.com/DRAG0NM/Pare/releases/tag/v0.4.1">release notes and checksums</a></sub></p>
+<p align="center"><sub>Portable zip · 5 MB · no installer · <a href="https://github.com/DRAG0NM/Pare/releases/tag/v0.4.2">release notes and checksums</a></sub></p>
 
 # Pare
 
@@ -53,12 +53,12 @@ Commercial cleaners clear the caches everyone has, while the space actually goin
 
 ## Quick start
 
-1. Download [Pare-0.4.1-win-x64.zip](https://github.com/DRAG0NM/Pare/releases/download/v0.4.1/Pare-0.4.1-win-x64.zip) (or grab the standalone `pare-desktop.exe` and SHA-256 checksums from the [release page](https://github.com/DRAG0NM/Pare/releases/tag/v0.4.1)) and extract it anywhere:
+1. Download [Pare-0.4.2-win-x64.zip](https://github.com/DRAG0NM/Pare/releases/download/v0.4.2/Pare-0.4.2-win-x64.zip) (or grab the standalone `pare-desktop.exe` and SHA-256 checksums from the [release page](https://github.com/DRAG0NM/Pare/releases/tag/v0.4.2)) and extract it anywhere:
 
 ```powershell
-Expand-Archive .\Pare-0.4.1-win-x64.zip -DestinationPath .\Pare
+Expand-Archive .\Pare-0.4.2-win-x64.zip -DestinationPath .\Pare
 # Verify SHA-256 against the release checksums, then run pare-desktop.exe as administrator
-Get-FileHash .\Pare-0.4.1-win-x64.zip -Algorithm SHA256
+Get-FileHash .\Pare-0.4.2-win-x64.zip -Algorithm SHA256
 ```
 
 2. Right-click `pare-desktop.exe` and choose **Run as administrator** for a complete scan. Without elevation, folders that only SYSTEM can read are listed separately as unreadable.
